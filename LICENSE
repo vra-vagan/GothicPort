@@ -1,0 +1,38 @@
+Copyright (c) 2026 Vagan Arakelyan. All rights reserved.
+
+This repository is published so that its source code can be read and so that
+changes can be proposed to it. No license is granted to use, copy, modify,
+merge, publish, distribute, sublicense or sell this software or any part of
+it, in source or binary form, except for the following:
+
+1. Viewing the source code, and forking it on GitHub as GitHub's Terms of
+   Service allow for public repositories, solely to propose changes to this
+   repository through pull requests.
+
+2. Building and running the software on your own devices for personal,
+   non-commercial use, and to test changes you intend to propose here.
+
+Any other use, including publishing modified or unmodified copies, binaries or
+builds anywhere else, requires the prior written permission of the copyright
+holder.
+
+Contributions
+
+By submitting a contribution to this repository (a pull request, a patch or
+code in an issue), you confirm that you have the right to do so, and you grant
+the copyright holder a perpetual, worldwide, irrevocable, royalty-free license
+to use, modify, relicense and distribute your contribution as part of this
+software or otherwise.
+
+Third-party material
+
+The Bink format tables in engine/core/src/bink_tables.cpp come from FFmpeg's
+libavcodec and remain under the GNU Lesser General Public License 2.1 or later.
+
+Disclaimer
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

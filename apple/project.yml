@@ -1,0 +1,121 @@
+name: GothicPort
+options:
+  bundleIdPrefix: dev.gothicport
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    CLANG_CXX_LANGUAGE_STANDARD: c++20
+    CLANG_ENABLE_OBJC_ARC: YES
+    SWIFT_VERSION: "5.0"
+targetTemplates:
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: ../engine/core
+        name: EngineCore
+        compilerFlags: ["-O2"]
+      - path: Shaders
+      - path: UiArt
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - sdk: AVFoundation.framework
+      - sdk: AudioToolbox.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: libz.tbd
+targets:
+  GothicPort:
+    templates: [App]
+    scheme: {}
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: GothicPort
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIFileSharingEnabled: true
+        CADisableMinimumFrameDurationOnPhone: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.gothicport.app
+        "OTHER_LDFLAGS[sdk=iphoneos*]": -framework MetalFX
+        "OTHER_LDFLAGS[sdk=macosx*]": -framework MetalFX
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../engine/core/include
+        SWIFT_OBJC_BRIDGING_HEADER: App/GothicPort-Bridging-Header.h
+        CODE_SIGN_STYLE: Automatic
+  GothicPortMac:
+    templates: [App]
+    scheme: {}
+    sources:
+      - path: Mac
+        excludes: ["Info.plist", "*.entitlements"]
+    dependencies:
+      - sdk: GameController.framework
+    entitlements:
+      path: Mac/GothicPortMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.downloads.read-write: true
+        com.apple.security.temporary-exception.files.absolute-path.read-write:
+          - /private/tmp/
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: GothicPort
+        CFBundleName: GothicPort
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSApplicationCategoryType: public.app-category.role-playing-games
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+    settings:
+      base:
+        PRODUCT_NAME: GothicPort
+        PRODUCT_BUNDLE_IDENTIFIER: dev.gothicport.mac
+        "OTHER_LDFLAGS[sdk=macosx*]": -framework MetalFX
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "2,6"
+        SUPPORTS_MACCATALYST: YES
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        ARCHS: arm64
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../engine/core/include
+        SWIFT_OBJC_BRIDGING_HEADER: App/GothicPort-Bridging-Header.h
+        CODE_SIGN_STYLE: Automatic

@@ -1,0 +1,706 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "1. Copy the game to this device": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Скопируйте игру на устройство"
+          }
+        }
+      }
+    },
+    "2. Add it here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. Добавьте её здесь"
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О приложении"
+          }
+        }
+      }
+    },
+    "Add %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить %@"
+          }
+        }
+      }
+    },
+    "Add a game": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавление игры"
+          }
+        }
+      }
+    },
+    "An engine for Gothic and Gothic II. The app contains no game files: you need your own copy of the game.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок для «Готики» и «Готики II». В приложении нет файлов игр: нужна ваша собственная копия игры."
+          }
+        }
+      }
+    },
+    "Applies the next time a game starts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применяется при следующем запуске игры."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена"
+          }
+        }
+      }
+    },
+    "Cannot add the game": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось добавить игру"
+          }
+        }
+      }
+    },
+    "Choose the game folder itself: it contains the Data and System folders.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите саму папку игры: в ней лежат папки Data и System."
+          }
+        }
+      }
+    },
+    "Click the game in the Games tab and choose that folder or a ZIP archive of it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите на игру во вкладке «Игры» и выберите эту папку или её ZIP-архив."
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        }
+      }
+    },
+    "Delete Archive": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить архив"
+          }
+        }
+      }
+    },
+    "Delete With Saves": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить вместе с сохранениями"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить «%@»?"
+          }
+        }
+      }
+    },
+    "Delete, Keep Saves": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить, оставить сохранения"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        }
+      }
+    },
+    "Enhanced graphics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Улучшенная графика"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка"
+          }
+        }
+      }
+    },
+    "From a Mac: connect the device, select it in Finder, open the Files tab and drag the game folder onto GothicPort. From Windows: the same in iTunes or the Apple Devices app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С Mac: подключите устройство, выберите его в Finder, откройте вкладку «Файлы» и перетащите папку игры на GothicPort. С Windows — то же самое в iTunes или приложении «Устройства Apple»."
+          }
+        }
+      }
+    },
+    "Game": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Игра"
+          }
+        }
+      }
+    },
+    "Game Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка с игрой"
+          }
+        }
+      }
+    },
+    "Game Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки игры"
+          }
+        }
+      }
+    },
+    "Games": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Игры"
+          }
+        }
+      }
+    },
+    "Gothic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готика"
+          }
+        }
+      }
+    },
+    "Gothic II": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готика II"
+          }
+        }
+      }
+    },
+    "Gothic II Gold or Gothic II with the Night of the Raven add-on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готика II Gold или Готика II с дополнением «Ночь Ворона»"
+          }
+        }
+      }
+    },
+    "Gothic II needs the Night of the Raven add-on. Choose a Gothic II Gold or Night of the Raven folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для «Готики II» нужно дополнение «Ночь Ворона». Выберите папку Готики II Gold или игры с установленной «Ночью Ворона»."
+          }
+        }
+      }
+    },
+    "Gothic II: Night of the Raven": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готика II: Ночь Ворона"
+          }
+        }
+      }
+    },
+    "Graphics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Графика"
+          }
+        }
+      }
+    },
+    "Help": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Справка"
+          }
+        }
+      }
+    },
+    "Here you will download, enable and remove mods for each game.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь можно будет скачивать, включать и удалять моды для каждой игры."
+          }
+        }
+      }
+    },
+    "How to add a game": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как добавить игру"
+          }
+        }
+      }
+    },
+    "Import failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт не удался"
+          }
+        }
+      }
+    },
+    "Keep": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить"
+          }
+        }
+      }
+    },
+    "Mods": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моды"
+          }
+        }
+      }
+    },
+    "Mods are coming": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моды появятся позже"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
+          }
+        }
+      }
+    },
+    "Not enough space": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недостаточно места"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОК"
+          }
+        }
+      }
+    },
+    "Off: the original controls, the mouse and the turn keys turn the hero and the camera stays behind him. On: the mouse turns the camera and the movement keys move the hero relative to it. Applies the next time a game starts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкл.: управление как в оригинале, мышь и клавиши поворота поворачивают героя, камера остаётся за ним. Вкл.: мышь вращает камеру, а клавиши движения ведут героя относительно неё. Применяется при следующем запуске игры."
+          }
+        }
+      }
+    },
+    "Only what the game needs is copied or unpacked: Data, _work/Data, the settings from System and the saves. A folder that is already inside GothicPort is moved instead of copied.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копируется или распаковывается только то, что нужно игре: Data, _work/Data, настройки из System и сохранения. Если папка уже лежит внутри GothicPort, файлы перемещаются, а не копируются."
+          }
+        }
+      }
+    },
+    "Only what the game needs is copied or unpacked: Data, _work/Data, the settings from System and the saves. On the same disk the copy takes no extra space.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копируется или распаковывается только нужное игре: Data, _work/Data, настройки из System и сохранения. На том же диске копия не занимает дополнительного места."
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть"
+          }
+        }
+      }
+    },
+    "Or put the folder into iCloud Drive or any other place in the Files app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Или положите папку в iCloud Drive или в любое другое место в приложении «Файлы»."
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки"
+          }
+        }
+      }
+    },
+    "Show in Files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Файлах"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить"
+          }
+        }
+      }
+    },
+    "Stop Importing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить импорт"
+          }
+        }
+      }
+    },
+    "Stop importing?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить импорт?"
+          }
+        }
+      }
+    },
+    "Supported versions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поддерживаемые версии"
+          }
+        }
+      }
+    },
+    "Tap the game in the Games tab and choose that folder or a ZIP archive of it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите на игру во вкладке «Игры» и выберите эту папку или ZIP-архив с ней."
+          }
+        }
+      }
+    },
+    "The Chronicles of Myrtana: Archolos": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хроники Миртаны: Архолос"
+          }
+        }
+      }
+    },
+    "The Data folder has no game archives.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке Data нет архивов игры."
+          }
+        }
+      }
+    },
+    "The Night of the Raven world was not found in the Data folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке Data не найден мир «Ночи Ворона»."
+          }
+        }
+      }
+    },
+    "The ZIP archive cannot be read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать ZIP-архив."
+          }
+        }
+      }
+    },
+    "The archive has no game folder with Data and System.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В архиве нет папки игры с Data и System."
+          }
+        }
+      }
+    },
+    "The game files are incomplete.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы игры неполные."
+          }
+        }
+      }
+    },
+    "The game files will be removed from this device.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы игры будут удалены с устройства."
+          }
+        }
+      }
+    },
+    "The game files will be removed from this device. Kept saves stay in the game folder in Files.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы игры будут удалены с устройства. Если оставить сохранения, они останутся в папке игры в «Файлах»."
+          }
+        }
+      }
+    },
+    "The game is added, the archive is no longer needed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Игра добавлена, архив больше не нужен."
+          }
+        }
+      }
+    },
+    "The game needs %@ of free space on this device.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Игре нужно %@ свободного места на устройстве."
+          }
+        }
+      }
+    },
+    "The game scripts were not found in _work/Data/Scripts/_compiled.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не найдены скрипты игры в _work/Data/Scripts/_compiled."
+          }
+        }
+      }
+    },
+    "The game world was not found in the Data folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке Data не найден мир игры."
+          }
+        }
+      }
+    },
+    "This folder contains %@, not %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этой папке %1$@, а не %2$@."
+          }
+        }
+      }
+    },
+    "Use the game folder of an installed Steam or GOG copy, copied from a Windows PC or downloaded with a Steam depot tool.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используйте папку игры из Steam или GOG, скопированную с компьютера на Windows или скачанную утилитой для депотов Steam."
+          }
+        }
+      }
+    },
+    "Use the game folder of an installed Steam or GOG copy.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна папка установленной игры из Steam или GOG."
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия"
+          }
+        }
+      }
+    },
+    "ZIP Archive": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP-архив"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -1,0 +1,12 @@
+.DS_Store
+/build/
+/out/
+apple/GothicPort.xcodeproj/
+apple/App/Info.plist
+xcuserdata/
+*.xcuserstate
+.idea/
+apple/UiArt/*
+!apple/UiArt/.gitkeep
+/docs/
+/scripts/.team
