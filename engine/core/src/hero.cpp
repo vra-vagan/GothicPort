@@ -23,6 +23,7 @@ constexpr float kLandTolerance = 10.0f;
 constexpr float kDeadZone = 0.2f;
 constexpr float kSidestepCone = 0.577f;
 constexpr float kTurnTolerance = 2.0f * kDegrees;
+constexpr float kTurnOverlayFinish = 0.85f;
 constexpr float kChestProbe = 130.0f;
 constexpr float kHeadroom = 170.0f;
 constexpr float kMinRadius = 25.0f;
@@ -436,6 +437,15 @@ bool HeroController::is_turn_overlay(int32_t animation) const {
         if (animation == m.turn_left || animation == m.turn_right) return true;
     }
     return false;
+}
+
+bool HeroController::turn_overlay_done(const Actor& actor) const {
+    if (actor.overlay < 0 || size_t(actor.overlay) >= asset_.animations.size()) return true;
+    const Animation& animation = asset_.animations[actor.overlay];
+    const float duration = animation.duration();
+    if (duration <= 0) return true;
+    const float time = animation.loops() ? std::fmod(actor.overlay_time, duration) : actor.overlay_time;
+    return time / duration > kTurnOverlayFinish;
 }
 
 bool HeroController::is_stand(int32_t animation) const {
@@ -868,7 +878,7 @@ void HeroController::turn(Actor& actor, float target, float dt, bool overlay, in
     }
     const bool turning_overlay = actor.overlay >= 0 && is_turn_overlay(int32_t(actor.overlay));
     if (std::abs(diff) <= (exact_turn_ ? kExactTurn : kTurnTolerance)) {
-        if (turning_overlay) stop_overlay(actor, asset_);
+        if (turning_overlay && (!overlay || turn_overlay_done(actor))) stop_overlay(actor, asset_);
         return;
     }
     const float rate = exact_turn_ ? kPlayerTurnSpeed * dt : turn_step(diff, dt);
@@ -886,7 +896,7 @@ void HeroController::tank_turn(Actor& actor, const HeroInput& input, bool overla
     const bool turning_overlay = actor.overlay >= 0 && is_turn_overlay(int32_t(actor.overlay));
     if (overlay && input.turn_animated && input.turn != 0 && left >= 0 && right >= 0) {
         start_overlay(actor, asset_, input.turn > 0 ? right : left);
-    } else if (turning_overlay) {
+    } else if (turning_overlay && (!overlay || turn_overlay_done(actor))) {
         stop_overlay(actor, asset_);
     }
 }

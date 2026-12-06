@@ -294,6 +294,7 @@ private:
     int mode_of(const HeroInput& input) const;
     int mode_with(int32_t animation) const;
     bool is_turn_overlay(int32_t animation) const;
+    bool turn_overlay_done(const Actor& actor) const;
     Intent intent_of(const HeroInput& input) const;
     Intent intent_along(const HeroInput& input, float yaw) const;
     float target_yaw(const HeroInput& input) const;

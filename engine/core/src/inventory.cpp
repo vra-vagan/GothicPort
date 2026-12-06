@@ -304,6 +304,8 @@ const char* equip_slot_name(EquipSlot slot) {
         case EquipSlot::Spell4: return "spell4";
         case EquipSlot::Spell5: return "spell5";
         case EquipSlot::Spell6: return "spell6";
+        case EquipSlot::Spell7: return "spell7";
+        case EquipSlot::Spell8: return "spell8";
     }
     return "?";
 }

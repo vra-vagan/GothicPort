@@ -15,7 +15,7 @@ namespace gp {
 
 class Vfs;
 
-constexpr size_t kSpellSlots = 7;
+constexpr size_t kSpellSlots = 9;
 
 enum class EquipSlot : uint8_t {
     Melee,
@@ -33,9 +33,11 @@ enum class EquipSlot : uint8_t {
     Spell4,
     Spell5,
     Spell6,
+    Spell7,
+    Spell8,
 };
 
-constexpr size_t kEquipSlots = static_cast<size_t>(EquipSlot::Spell6) + 1;
+constexpr size_t kEquipSlots = static_cast<size_t>(EquipSlot::Spell8) + 1;
 
 struct InventoryStack {
     int32_t item = -1;
