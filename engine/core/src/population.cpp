@@ -320,6 +320,8 @@ bool populate_world(DaedalusVm& vm, const std::string& world_file, Population& p
             }
         }
     }
+    population.blood_damage_max = constant("BLOOD_DAMAGE_MAX");
+    population.blood_size_divisor = script.index_of("BLOOD_SIZE_DIVISOR") >= 0 ? constant("BLOOD_SIZE_DIVISOR") : 1;
     population.guild_human = constant("GIL_HUMAN");
     population.guild_human_last = constant("GIL_SEPERATOR_HUM");
     const int32_t turn_member = script.index_of("C_GILVALUES.TURN_SPEED");
@@ -360,6 +362,17 @@ bool populate_world(DaedalusVm& vm, const std::string& world_file, Population& p
                 movement.climb_ground = value("C_GILVALUES.CLIMB_GROUND_ANGLE");
                 movement.gothic1 = script.index_of("C_NPC.HITCHANCE") < 0;
                 population.movement.push_back(movement);
+                auto text = [&](const char* member) {
+                    return script.index_of(member) >= 0 ? to_upper_ascii(vm.get_string(*values, member, i)) : std::string();
+                };
+                GuildBloodRow blood;
+                blood.disabled = int32_t(value("C_GILVALUES.BLOOD_DISABLED"));
+                blood.distance = int32_t(value("C_GILVALUES.BLOOD_MAX_DISTANCE"));
+                blood.amount = int32_t(value("C_GILVALUES.BLOOD_AMOUNT"));
+                blood.flow = int32_t(value("C_GILVALUES.BLOOD_FLOW"));
+                blood.emitter = text("C_GILVALUES.BLOOD_EMITTER");
+                blood.texture = text("C_GILVALUES.BLOOD_TEXTURE");
+                population.blood.push_back(std::move(blood));
             }
         }
     }
@@ -629,6 +642,45 @@ GuildMovement Population::movement_of(const Npc& npc) const {
     };
     const GuildMovement own = row(guild);
     return own.step_height > 0 ? own : row(guild_human);
+}
+
+GuildBlood Population::blood_of(const Npc& npc) const {
+    const int32_t guild = npc.true_guild;
+    auto row = [&](int32_t index) -> const GuildBloodRow* {
+        return index >= 0 && static_cast<size_t>(index) < blood.size() ? &blood[static_cast<size_t>(index)] : nullptr;
+    };
+    const GuildBloodRow* own = row(guild);
+    const GuildBloodRow* human = guild < guild_human_last ? row(guild_human) : nullptr;
+    auto pick = [&](int32_t GuildBloodRow::*field) {
+        int32_t value = own ? own->*field : 0;
+        if (value == 0 && human) value = human->*field;
+        return value;
+    };
+    auto pick_text = [&](std::string GuildBloodRow::*field) {
+        std::string value = own ? own->*field : std::string();
+        if (value.empty() && human) value = human->*field;
+        return value;
+    };
+    GuildBlood result;
+    result.enabled = pick(&GuildBloodRow::disabled) == 0;
+    if (const int32_t distance = pick(&GuildBloodRow::distance)) result.distance = float(distance);
+    if (const int32_t amount = pick(&GuildBloodRow::amount)) result.amount = float(amount);
+    result.flow = pick(&GuildBloodRow::flow) != 0;
+    if (std::string emitter = pick_text(&GuildBloodRow::emitter); !emitter.empty()) result.emitter = std::move(emitter);
+    if (std::string texture = pick_text(&GuildBloodRow::texture); !texture.empty()) result.texture = std::move(texture);
+    return result;
+}
+
+std::vector<std::string> Population::blood_visuals() const {
+    const GuildBlood defaults;
+    std::vector<std::string> names{defaults.emitter, defaults.texture};
+    for (const GuildBloodRow& row : blood) {
+        if (!row.emitter.empty()) names.push_back(row.emitter);
+        if (!row.texture.empty()) names.push_back(row.texture);
+    }
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+    return names;
 }
 
 float Population::turn_speed_of(const Npc& npc) const {

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gp {
@@ -66,6 +67,7 @@ public:
 
     void update(const BarrierMesh& mesh, float frame_ms, double time_ms, bool holding);
     const std::vector<BarrierBolt>& bolts() const { return bolts_; }
+    int take_spawned() { return std::exchange(spawned_, 0); }
 
 private:
     int rand15();
@@ -78,6 +80,7 @@ private:
     std::vector<BarrierBolt> bolts_;
     std::array<bool, 4> busy_{};
     std::array<double, 4> last_spawn_{4000, 200, 6000, 10000};
+    int spawned_ = 0;
 };
 
 class BarrierCycle {

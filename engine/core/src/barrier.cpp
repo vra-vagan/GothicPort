@@ -212,6 +212,7 @@ void BarrierThunder::update(const BarrierMesh& mesh, float frame_ms, double time
             const int mask = s < 2 ? int(list.size()) : int(list.size()) - 1;
             const int pick = (rand15() & mask) % int(list.size());
             add_bolt(mesh, list[size_t(pick)], int(s) + 1);
+            ++spawned_;
             busy_[s] = true;
             last_spawn_[s] = time_ms;
         }

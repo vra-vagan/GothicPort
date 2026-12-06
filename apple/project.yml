@@ -32,6 +32,9 @@ targets:
   GothicPort:
     templates: [App]
     scheme: {}
+    dependencies:
+      - sdk: GameController.framework
+      - sdk: CoreHaptics.framework
     info:
       path: App/Info.plist
       properties:

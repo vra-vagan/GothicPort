@@ -17,6 +17,7 @@
 #include "gp/vfs.h"
 #include "gp/world.h"
 
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <limits>
@@ -48,6 +49,24 @@ struct QuadMark {
     Vec3 position;
     Vec3 axis_u;
     Vec3 axis_v;
+};
+
+struct BloodMark {
+    QuadMark quad;
+    std::string texture;
+    float scale = 1.0f;
+    float initial = 1.0f;
+    bool wall = false;
+};
+
+struct BloodVob {
+    uint32_t owner = 0;
+    float alpha = 1.0f;
+    float min_x = 0;
+    float max_x = 0;
+    float min_z = 0;
+    float max_z = 0;
+    std::vector<BloodMark> marks;
 };
 
 struct NpcSimulationStats {
@@ -195,6 +214,11 @@ public:
         Vec3 position;
     };
     std::vector<Spark> take_sparks() { return std::exchange(sparks_, {}); }
+    struct HeroRumble {
+        int casts = 0;
+        int shots = 0;
+    };
+    HeroRumble take_hero_rumble() { return std::exchange(hero_rumble_, {}); }
     static std::vector<std::string> spark_names();
     struct TrailPoint {
         Vec3 position;
@@ -263,6 +287,9 @@ public:
     void set_close_screens(std::function<void()> close) { close_screens_ = std::move(close); }
     const std::vector<LightningFlash>& flashes() const { return frontier_flashes_; }
     const std::vector<QuadMark>& quad_marks() const { return frontier_marks_; }
+    void set_blood_mode(int mode) { blood_mode_ = std::clamp(mode, 0, 3); }
+    int blood_mode() const { return blood_mode_; }
+    const std::vector<BloodVob>& blood_vobs() const { return blood_vobs_; }
     void capture_ai(uint32_t actor, NpcRecord& record) const;
     void restore_ai(uint32_t actor, const NpcRecord& record, bool reentry);
     void capture_news(uint32_t actor, NpcRecord& record) const;
@@ -574,6 +601,15 @@ private:
     std::vector<HitSound> hit_sounds_;
     std::vector<Vec3> arrow_dust_;
     std::vector<Spark> sparks_;
+    HeroRumble hero_rumble_;
+    struct Bleed {
+        Vec3 last;
+        float threshold = 0;
+    };
+    int blood_mode_ = 2;
+    uint32_t blood_seed_ = 1;
+    std::vector<BloodVob> blood_vobs_;
+    std::unordered_map<uint32_t, Bleed> bleed_;
     uint32_t frame_ = 0;
     void arrow_sound(const Arrow& arrow, const Vec3& at, int32_t medium, int32_t material, bool level);
     void arrow_damages_object(const Arrow& arrow, uint32_t instance);
@@ -969,6 +1005,13 @@ private:
     };
     std::unordered_map<const DaedalusInstance*, Regeneration> regeneration_;
     void kill_agent(Agent& agent, uint32_t from, float from_yaw);
+    int blood_rand();
+    GuildBlood blood_of_actor(uint32_t actor) const;
+    void spill_blood(uint32_t attacker, uint32_t victim, const Attack& attack, int32_t damage, bool immortal);
+    void finish_blood(uint32_t attacker, uint32_t victim);
+    void add_blood(uint32_t owner, const Vec3& position, const Vec3& ray, float size, bool flow, const std::string& texture);
+    void bleed_step(uint32_t actor, int32_t hitpoints, int32_t hitpoints_max, bool in_water);
+    void blood_step(float dt);
     void dead_state(Agent& agent, uint32_t killer);
     void unequip_weapons(Agent& agent);
     bool drop_unconscious(Agent& agent, uint32_t from);

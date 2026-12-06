@@ -2001,6 +2001,7 @@ void NpcSimulation::update(float dt, float time_scale) {
     vm_->libraries().update(*vm_, dt, false);
     spawn_pending();
     item_effects_step();
+    blood_step(dt);
     equipment_step(dt);
     regeneration_step(dt);
     news_step(dt);

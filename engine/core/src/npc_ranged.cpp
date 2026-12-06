@@ -223,6 +223,7 @@ bool NpcSimulation::shoot_arrow(uint32_t shooter, uint32_t target) {
     arrow.ignore.push_back(shooter);
     arrow.trail_timer = kTrailSegmentTime;
     arrows_.push_back(std::move(arrow));
+    if (shooter == hero_actor_) ++hero_rumble_.shots;
     return true;
 }
 

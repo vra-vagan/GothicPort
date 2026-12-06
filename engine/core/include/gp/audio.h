@@ -6,6 +6,7 @@
 #include "gp/mesh.h"
 #include "gp/vob.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace gp {
@@ -316,6 +318,8 @@ public:
     void set_range_scale(float scale) { range_scale_ = scale > 0 ? scale : 1.0f; }
     void update(const ActorScene& scene, float dt, SoundWorld& sound);
     void reset() { actors_.clear(); }
+    void set_hero(size_t actor) { hero_ = actor; }
+    std::vector<std::string> take_hero_sounds() { return std::exchange(hero_sounds_, {}); }
 
 private:
     struct State {
@@ -326,12 +330,14 @@ private:
     };
 
     void fire(const Animation& animation, const Vec3& position, float from, float to, bool inclusive_end,
-              SoundWorld& sound) const;
+              SoundWorld& sound, bool hero);
     void advance(const Animation& animation, const Vec3& position, float phase, float previous, float now,
-                 SoundWorld& sound) const;
+                 SoundWorld& sound, bool hero);
 
     std::vector<State> actors_;
     float range_scale_ = 1.0f;
+    size_t hero_ = SIZE_MAX;
+    std::vector<std::string> hero_sounds_;
 };
 
 }

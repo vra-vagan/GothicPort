@@ -1227,6 +1227,7 @@ void NpcSimulation::apply_hit(uint32_t attacker, uint32_t victim, const Attack& 
         Fighter victim_fighter = hero_fighter_;
         if (attacker == hero_actor_) mod_player_damage(modified, victim_fighter);
         const Hit hit = resolve_hit(modified, victim_fighter, random_, damage_rules_, has_attacker ? &striker : nullptr);
+        spill_blood(attacker, victim, modified, hit.damage, victim_fighter.immortal);
         reset_regeneration(instance);
         hero_fighter_.attribute[AttrHitpoints] = std::max(0, hero_fighter_.attribute[AttrHitpoints] - hit.damage);
         if (instance) vm_->set_int(*instance, "C_NPC.ATTRIBUTE", hero_fighter_.attribute[AttrHitpoints], AttrHitpoints);
@@ -1268,6 +1269,7 @@ void NpcSimulation::apply_hit(uint32_t attacker, uint32_t victim, const Attack& 
         Attack modified = attack;
         if (has_attacker && attacker == hero_actor_) mod_player_damage(modified, fighter);
         const Hit hit = resolve_hit(modified, fighter, random_, damage_rules_, has_attacker ? &striker : nullptr);
+        spill_blood(attacker, victim, modified, hit.damage, fighter.immortal);
         if (hit.damage >= 1 && agent.weapon == WeaponMode::Magic) {
             if (MagicBook* book = book_of(agent.actor, false);
                 book && book->selected >= 0 && book->selected < int(book->spells.size())) {
@@ -1806,6 +1808,7 @@ bool NpcSimulation::hero_finishing_move(Message& message) {
                 }
                 kill_agent(other, uint32_t(hero_actor_), hero_->yaw());
             }
+            finish_blood(uint32_t(hero_actor_), message.other);
         }
     }
     return !hero_->script_busy();
@@ -1883,6 +1886,7 @@ bool NpcSimulation::run_finishing_move(Agent& agent, Message& message) {
                     kill_agent(other, agent.actor, yaw);
                 }
             }
+            finish_blood(agent.actor, message.other);
         }
     }
     return message.b < 0 || !playing(agent, message.b);

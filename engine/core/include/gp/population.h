@@ -87,6 +87,24 @@ struct GuildMovement {
     bool gothic1 = false;
 };
 
+struct GuildBloodRow {
+    int32_t disabled = 0;
+    int32_t distance = 0;
+    int32_t amount = 0;
+    int32_t flow = 0;
+    std::string emitter;
+    std::string texture;
+};
+
+struct GuildBlood {
+    bool enabled = true;
+    float distance = 1000.0f;
+    float amount = 10.0f;
+    bool flow = false;
+    std::string emitter = "PFX_BLOOD";
+    std::string texture = "ZBLOODSPLAT2.TGA";
+};
+
 bool guild_can_swim(const GuildMovement& movement);
 bool guild_can_dive(const GuildMovement& movement);
 
@@ -185,6 +203,11 @@ struct Population {
     float turn_speed_of(const Npc& npc) const;
     GuildMovement movement_of(const Npc& npc) const;
     std::vector<GuildMovement> movement;
+    std::vector<GuildBloodRow> blood;
+    int32_t blood_damage_max = 0;
+    int32_t blood_size_divisor = 1;
+    GuildBlood blood_of(const Npc& npc) const;
+    std::vector<std::string> blood_visuals() const;
 };
 
 struct OverlayChange {

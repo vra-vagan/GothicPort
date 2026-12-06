@@ -36,6 +36,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)playInterfaceSound:(NSString*)name;
 - (void)setRainWeight:(float)weight snow:(BOOL)snow damped:(BOOL)damped;
 - (void)setCameraLocationHint:(NSInteger)hint;
+- (void)setMenuOpen:(BOOL)open;
 - (void)beginVideo;
 - (void)endVideo;
 - (BOOL)takeWeatherType:(NSInteger*)type;

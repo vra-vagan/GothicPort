@@ -1,6 +1,7 @@
 #import "Audio.h"
 
 #import "GameOptions.h"
+#import "Haptics.h"
 #import "GameVideo.h"
 #import "TrackDecoder.h"
 
@@ -135,6 +136,9 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
     float _rainWeight;
     BOOL _rainSnow;
     BOOL _rainDamped;
+    BOOL _reverbEnabled;
+    BOOL _reverbSuspended;
+    NSInteger _locationHint;
 
     gp::UiDialogueSession* _dialogue;
     gp::Dialogue* _barks;
@@ -174,6 +178,7 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
     self = [super init];
     if (self) {
         _durations = [NSMutableDictionary dictionary];
+        _reverbEnabled = YES;
         _finished.reserve(gp::SoundMixer::kMaxVoices * 2);
         _loader = dispatch_queue_create("dev.gothicport.audio.load", DISPATCH_QUEUE_SERIAL);
         _musicLoader = dispatch_queue_create("dev.gothicport.music.load", DISPATCH_QUEUE_SERIAL);
@@ -196,6 +201,7 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
     _vfs = std::move(vfs);
     _gameDirectory = [directory copy];
     [self loadSoundTable:directory];
+    [self readReverbOption];
 
     float volume = [NSUserDefaults.standardUserDefaults objectForKey:@"sound_volume"]
                        ? [NSUserDefaults.standardUserDefaults floatForKey:@"sound_volume"]
@@ -252,6 +258,7 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
     if ([_gameDirectory isEqualToString:directory]) return;
     _gameDirectory = [directory copy];
     [self loadSoundTable:directory];
+    [self readReverbOption];
     _clipCache.clear();
     _clipBytes = 0;
     _missing.clear();
@@ -409,6 +416,7 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
     _ground = std::move(ground);
     _simulation = std::move(simulation);
     _actorSounds.reset();
+    _actorSounds.set_hero(_simulation ? _simulation->hero_actor() : SIZE_MAX);
     if (_world) _sound.set_sources(gp::collect_sound_sources(_world->vobs));
     if (_world && (_themes || _tracks.active())) {
         _music.set_zones(gp::collect_music_zones(_world->vobs));
@@ -509,7 +517,10 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
 - (void)advance:(float)seconds world:(BOOL)world {
     const simd_float3 position = _listenerPosition;
     _sound.set_listener(from_simd(position), from_simd(_listenerForward), from_simd(_listenerUp));
-    if (world && _actorScene) _actorSounds.update(*_actorScene, seconds, _sound);
+    if (world && _actorScene) {
+        _actorSounds.update(*_actorScene, seconds, _sound);
+        for (const std::string& name : _actorSounds.take_hero_sounds()) [GameHaptics.shared heroSound:@(name.c_str())];
+    }
     if (world) _sound.update_rain(_rainWeight, _rainDamped, _rainSnow, seconds);
     const float minutes = _simulation ? _simulation->minutes_of_day() : 720.0f;
     _sound.update(seconds, minutes / 60.0f);
@@ -596,9 +607,27 @@ AVAudioSourceNode* stereo_source(AVAudioFormat* format, std::shared_ptr<SourceRe
     _music.set_enabled(music);
 }
 
+- (void)readReverbOption {
+    NSString* value = game_option(_gameDirectory, "SOUND", "soundUseReverb");
+    _reverbEnabled = !value || value.intValue != 0;
+}
+
+- (void)setMenuOpen:(BOOL)open {
+    if (open) {
+#if !TARGET_OS_MACCATALYST
+        if (_reverbEnabled) _reverbSuspended = YES;
+#endif
+    } else {
+        _reverbSuspended = NO;
+        [self readReverbOption];
+    }
+    [self setCameraLocationHint:_locationHint];
+}
+
 - (void)setCameraLocationHint:(NSInteger)hint {
+    _locationHint = hint;
     _sound.set_camera_location(int(hint));
-    const int preset = hint != 0 ? kIndoorReverbPreset : 0;
+    const int preset = hint != 0 && _reverbEnabled && !_reverbSuspended ? kIndoorReverbPreset : 0;
     if (preset != _sound.reverb_preset_index()) {
         gp::ReverbPreset params;
         _mixer.set_reverb(gp::reverb_preset(preset, params) ? &params : nullptr);

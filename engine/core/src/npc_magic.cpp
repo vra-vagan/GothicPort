@@ -585,6 +585,7 @@ void NpcSimulation::book_hand(uint32_t actor, MagicBook& book, bool on) {
 bool NpcSimulation::book_cast(uint32_t actor, MagicBook& book) {
     if (book.selected < 0 || book.selected >= int(book.spells.size())) return false;
     Spell spell = book.spells[size_t(book.selected)];
+    if (actor == hero_actor_) ++hero_rumble_.casts;
     const int32_t cast = script_->index_of("SPELL_CAST_" + spell.name);
     if (cast >= 0) {
         DaedalusInstance* self = instance_of_actor(actor);

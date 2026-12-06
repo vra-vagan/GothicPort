@@ -1229,11 +1229,12 @@ void SoundWorld::update(float dt, float hours) {
 }
 
 void ActorSounds::fire(const Animation& animation, const Vec3& position, float from, float to, bool inclusive_end,
-                       SoundWorld& sound) const {
+                       SoundWorld& sound, bool hero) {
     for (const AnimationEvent& event : animation.events) {
         if (event.time < from || (event.time >= to && !(inclusive_end && event.time <= to))) continue;
         if (event.type == "*EVENTSFX") {
             sound.play(event.slot, position, event.range * range_scale_);
+            if (hero) hero_sounds_.push_back(event.slot);
         } else if (event.type == "*EVENTSFXGRND") {
             sound.play_step(event.slot, position, event.range * range_scale_);
         }
@@ -1241,18 +1242,18 @@ void ActorSounds::fire(const Animation& animation, const Vec3& position, float f
 }
 
 void ActorSounds::advance(const Animation& animation, const Vec3& position, float phase, float previous, float now,
-                          SoundWorld& sound) const {
+                          SoundWorld& sound, bool hero) {
     const float duration = animation.duration();
     if (duration <= 0) return;
     const float step = std::min(now - previous, duration);
     if (step <= 0) return;
     if (animation.loops()) {
         const float from = std::fmod(previous + phase, duration);
-        fire(animation, position, from, std::min(from + step, duration), false, sound);
-        if (from + step > duration) fire(animation, position, 0, from + step - duration, false, sound);
+        fire(animation, position, from, std::min(from + step, duration), false, sound, hero);
+        if (from + step > duration) fire(animation, position, 0, from + step - duration, false, sound, hero);
         return;
     }
-    fire(animation, position, previous, std::min(now, duration), now >= duration, sound);
+    fire(animation, position, previous, std::min(now, duration), now >= duration, sound, hero);
 }
 
 void ActorSounds::update(const ActorScene& scene, float dt, SoundWorld& sound) {
@@ -1268,7 +1269,7 @@ void ActorSounds::update(const ActorScene& scene, float dt, SoundWorld& sound) {
             const bool restarted = state.animation != actor.animation || actor.animation_time < state.time;
             const float previous = restarted ? std::max(0.0f, actor.animation_time - dt) : state.time;
             if (!animation.events.empty()) {
-                advance(animation, actor.transform.position, actor.phase, previous, actor.animation_time, sound);
+                advance(animation, actor.transform.position, actor.phase, previous, actor.animation_time, sound, i == hero_);
             }
             state.animation = actor.animation;
             state.time = actor.animation_time;
@@ -1278,7 +1279,7 @@ void ActorSounds::update(const ActorScene& scene, float dt, SoundWorld& sound) {
             const bool restarted = state.overlay != actor.overlay || actor.overlay_time < state.overlay_time;
             const float previous = restarted ? std::max(0.0f, actor.overlay_time - dt) : state.overlay_time;
             if (!overlay.events.empty() && !overlay.loops()) {
-                advance(overlay, actor.transform.position, 0, previous, actor.overlay_time, sound);
+                advance(overlay, actor.transform.position, 0, previous, actor.overlay_time, sound, i == hero_);
             }
             state.overlay = actor.overlay;
             state.overlay_time = actor.overlay_time;
