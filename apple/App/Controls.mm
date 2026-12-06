@@ -25,6 +25,9 @@ constexpr CGFloat kQuickGap = 8;
 constexpr CGFloat kTargetIdleAlpha = 0x66 / 255.0;
 constexpr CGFloat kHudFadeRate = 10.0;
 constexpr CGFloat kWeaponRingScale = 358.0 / 230.0;
+constexpr CGFloat kActionIconPart = 639.0 / 691.0;
+constexpr CGFloat kJumpIconPart = 434.0 / 486.0;
+constexpr CGFloat kDiscIconPart = 230.0 / 358.0;
 
 void stroke_glyph(CGContextRef ctx, ControlButton button, CGFloat size) {
     const CGFloat c = size * 0.5;
@@ -169,6 +172,52 @@ UIImage* icon_image(NSString* name, CGFloat size) {
     }];
 }
 
+NSString* back_name(ControlButton button) {
+    switch (button) {
+        case ControlButtonAction: return @"hud-back-action";
+        case ControlButtonJump: return @"hud-back-jump";
+        case ControlButtonSneak: return @"hud-back-sneak";
+        case ControlButtonWeapon:
+        case ControlButtonInterrupt: return @"hud-back-weapon";
+        case ControlButtonWeaponMelee:
+        case ControlButtonWeaponRanged: return @"hud-back-slot";
+        default: return nil;
+    }
+}
+
+CGFloat icon_part(ControlButton button, ControlJumpRole role) {
+    switch (button) {
+        case ControlButtonAction: return kActionIconPart;
+        case ControlButtonJump: return role == ControlJumpRoleJump ? kJumpIconPart : 1.0;
+        case ControlButtonWeapon:
+        case ControlButtonInterrupt:
+        case ControlButtonWeaponMelee:
+        case ControlButtonWeaponRanged: return kDiscIconPart;
+        default: return 1.0;
+    }
+}
+
+UIImage* backed_image(ControlButton button, UIImage* content, CGFloat size, ControlJumpRole role) {
+    UIImage* back = gp_pack_icon(back_name(button));
+    if (!back || !content) return nil;
+    const CGFloat part = size * icon_part(button, role);
+    const CGSize source = content.size;
+    const CGFloat fit = source.width > 0 && source.height > 0 ? std::min(part / source.width, part / source.height) : 0;
+    const CGSize drawn = CGSizeMake(source.width * fit, source.height * fit);
+    UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size, size)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+        (void)context;
+        [back drawInRect:CGRectMake(0, 0, size, size)];
+        [content drawInRect:CGRectMake((size - drawn.width) * 0.5, (size - drawn.height) * 0.5, drawn.width, drawn.height)];
+    }];
+}
+
+UIImage* control_image(ControlButton button, NSString* name, CGFloat size,
+                       ControlJumpRole role = ControlJumpRoleJump) {
+    UIImage* backed = back_name(button) ? backed_image(button, gp_pack_icon(name), size, role) : nil;
+    return backed ?: icon_image(name, size);
+}
+
 UIImage* hud_sprite(NSString* name) {
     static NSMutableDictionary<NSString*, id>* cache = [NSMutableDictionary dictionary];
     if (name.length == 0) return nil;
@@ -289,7 +338,7 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
         const ControlButton button = static_cast<ControlButton>(key.integerValue);
         const CGFloat size = [self sizeOf:button];
         UIButton* view = [UIButton buttonWithType:UIButtonTypeCustom];
-        UIImage* icon = icon_image(icon_name(button, _pad), size);
+        UIImage* icon = control_image(button, icon_name(button, _pad), size);
         [view setImage:icon ?: glyph_image(button, size) forState:UIControlStateNormal];
         view.hidden = [self isPad:button] || button == ControlButtonSneak || button == ControlButtonWeaponRanged ||
                       button == ControlButtonInterrupt || button == ControlButtonMap;
@@ -315,12 +364,16 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
 - (CGFloat)sizeOf:(ControlButton)button {
     const CGFloat height = std::max(self.bounds.size.height, CGFloat(320));
     switch (button) {
-        case ControlButtonAction: return std::round(height * kActionShare);
-        case ControlButtonJump: return std::round(height * kJumpShare);
+        case ControlButtonAction: return std::round(height * kActionShare / kActionIconPart);
+        case ControlButtonJump: return std::round(height * kJumpShare / kJumpIconPart);
         case ControlButtonPadForward:
         case ControlButtonPadBack:
         case ControlButtonPadLeft:
         case ControlButtonPadRight: return std::round(height * kPadShare);
+        case ControlButtonSneak:
+        case ControlButtonInterrupt:
+        case ControlButtonWeaponMelee:
+        case ControlButtonWeaponRanged:
         case ControlButtonWeapon: return std::round(height * kWeaponShare * kWeaponRingScale);
         case ControlButtonStatus:
         case ControlButtonLog:
@@ -462,9 +515,9 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
     UIButton* view = _buttons[@(button)];
     const CGFloat size = [self sizeOf:button];
     UIImage* item = button == ControlButtonWeaponMelee ? (_meleeArmed ? _meleeIcon : nil) : _rangedIcon;
-    UIImage* icon = item ? disc_image(item, size) : nil;
-    if (!icon && button == ControlButtonWeaponMelee) icon = icon_image(_meleeArmed ? @"sword" : @"fist", size);
-    if (!icon && button == ControlButtonWeaponRanged) icon = icon_image(@"bow", size);
+    UIImage* icon = item ? (backed_image(button, item, size, ControlJumpRoleJump) ?: disc_image(item, size)) : nil;
+    if (!icon && button == ControlButtonWeaponMelee) icon = control_image(button, _meleeArmed ? @"sword" : @"fist", size);
+    if (!icon && button == ControlButtonWeaponRanged) icon = control_image(button, @"bow", size);
     [view setImage:icon ?: glyph_image(button, size) forState:UIControlStateNormal];
 }
 
@@ -520,8 +573,9 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
 - (void)refreshWeaponVisibility {
     const BOOL away = _monster || _jumpRole != ControlJumpRoleJump;
     _buttons[@(ControlButtonSneak)].hidden = !_sneakAvailable || away;
-    _buttons[@(ControlButtonWeaponMelee)].hidden = away;
-    _buttons[@(ControlButtonWeaponRanged)].hidden = !_rangedAvailable || away;
+    const BOOL ringed = !_monster && !away;
+    _buttons[@(ControlButtonWeaponMelee)].hidden = away || (ringed && _weaponSlot == 0);
+    _buttons[@(ControlButtonWeaponRanged)].hidden = !_rangedAvailable || away || (ringed && _weaponSlot == 1);
     _buttons[@(ControlButtonWeapon)].hidden = !_monster && (_weaponSlot < 0 || away);
 }
 
@@ -548,7 +602,7 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
     [self refreshWeaponVisibility];
     UIButton* view = _buttons[@(ControlButtonJump)];
     const CGFloat size = [self sizeOf:ControlButtonJump];
-    UIImage* icon = icon_image(role_icon_name(role), size);
+    UIImage* icon = control_image(ControlButtonJump, role_icon_name(role), size, role);
     [view setImage:icon ?: glyph_image(ControlButtonJump, size, role) forState:UIControlStateNormal];
 }
 
@@ -557,7 +611,7 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
     _actionIcon = [name copy];
     UIButton* action = _buttons[@(ControlButtonAction)];
     const CGFloat size = [self sizeOf:ControlButtonAction];
-    UIImage* icon = icon_image(name.length ? name : @"action", size);
+    UIImage* icon = control_image(ControlButtonAction, name.length ? name : @"action", size);
     [action setImage:icon ?: glyph_image(ControlButtonAction, size) forState:UIControlStateNormal];
 }
 
@@ -574,7 +628,7 @@ UIImage* glyph_image(ControlButton button, CGFloat size, ControlJumpRole role = 
             if (button == ControlButtonAction && _actionIcon.length) name = _actionIcon;
             if (button == ControlButtonWeaponMelee && !_meleeArmed) name = @"fist";
             if (button == ControlButtonJump) name = role_icon_name(_jumpRole);
-            UIImage* icon = icon_image(name, size);
+            UIImage* icon = control_image(button, name, size, button == ControlButtonJump ? _jumpRole : ControlJumpRoleJump);
             if (!icon && button == ControlButtonWeapon) icon = ring_image(size);
             [view setImage:icon ?: glyph_image(button, size, button == ControlButtonJump ? _jumpRole : ControlJumpRoleJump)
                   forState:UIControlStateNormal];

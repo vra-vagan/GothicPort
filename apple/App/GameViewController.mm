@@ -1,5 +1,6 @@
 #import "GameViewController.h"
 #import "Audio.h"
+#import "Haptics.h"
 #import "GameOptions.h"
 #import "GameVideo.h"
 #import "Controls.h"
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include "gp/actor.h"
 #include "gp/daedalus.h"
@@ -78,6 +80,15 @@ constexpr int32_t kDebugFightRank = 2;
 constexpr int32_t kDebugLearnPoints = 500;
 constexpr int32_t kDebugCircle = 6;
 constexpr CGFloat kStickRadius = 70.0;
+constexpr float kSensitivityDefault = 0.5f;
+
+float touch_look_sensitivity(float value) {
+    return (value * 0.05f + 0.125f) / (kSensitivityDefault * 0.05f + 0.125f);
+}
+
+float touch_stick_sensitivity(float value) {
+    return (value * 0.7f + 0.1f) / (kSensitivityDefault * 0.7f + 0.1f);
+}
 constexpr NSInteger kLoadingWorldSteps = 13;
 constexpr NSInteger kLoadingSteps = 24;
 constexpr double kExitSessionWait = 1.0;
@@ -150,6 +161,72 @@ uint64_t scene_cache_key(const gp::SceneGeometry& scene, const gp::GraphicsSetti
     return gp::scene_input_hash(scene, gp::hash_bytes(build, sizeof(build)));
 }
 
+struct SceneProcessing {
+    std::string cache_path;
+    uint64_t cache_key = 0;
+};
+
+uint32_t scene_processing_key(const gp::GraphicsSettings& graphics) {
+    const bool smooth = graphics.terrain_smoothing || graphics.ground_blend;
+    return (graphics.terrain_smoothing ? 1u : 0u) | (graphics.ground_blend ? 2u : 0u) | (smooth && graphics.round_objects ? 4u : 0u) |
+           (graphics.shadows && graphics.replace_baked_shadows ? 8u : 0u);
+}
+
+SceneProcessing process_scene(const std::shared_ptr<gp::SceneGeometry>& scene, const gp::World& world,
+                              const gp::GraphicsSettings& graphics, NSString* worldName, NSString* cacheDirectory,
+                              const std::function<void(const char*)>& mark) {
+    SceneProcessing result;
+    const std::string cachePath = graphics.enhanced ? scene_cache_path(worldName, cacheDirectory) : std::string();
+    const uint64_t cacheKey = cachePath.empty() ? 0 : scene_cache_key(*scene, graphics);
+    result.cache_path = cachePath;
+    result.cache_key = cacheKey;
+    bool shortOfMemory = false;
+    const bool cached = !cachePath.empty() && gp::read_scene_cache(cachePath, cacheKey, *scene);
+    if (!cachePath.empty()) mark(cached ? "cache" : "hash");
+    if (!cached && (graphics.terrain_smoothing || graphics.ground_blend)) {
+        gp::SmoothOptions options;
+        if (!graphics.terrain_smoothing) {
+            options.curve = false;
+            options.objects = false;
+            options.min_edge = std::numeric_limits<float>::max();
+        }
+        if (graphics.ground_blend) options.boundary_edge = 200.0f;
+        options.round = graphics.round_objects;
+        if (const char* shape = std::getenv("GP_TERRAIN_SHAPE")) options.loop = std::strcmp(shape, "pn") != 0;
+        const gp::SceneGeometry before = graphics.terrain_smoothing ? gp::world_surface(*scene) : gp::SceneGeometry{};
+        const gp::SmoothStats smoothed = gp::smooth_world(*scene, options);
+        shortOfMemory = smoothed.out_of_memory;
+        if (shortOfMemory) NSLog(@"GothicPort: smoothing stopped early, out of memory");
+        if (graphics.terrain_smoothing) gp::settle_on_surface(before, *scene, world);
+        mark("smooth");
+    }
+    if (!cached) {
+        if (graphics.ground_blend) {
+            gp::blend_ground(*scene);
+            mark("blend");
+        }
+        gp::assign_rooms(*scene);
+        mark("rooms");
+        if (graphics.shadows && graphics.replace_baked_shadows) {
+            gp::restore_scene_sunlight(*scene, gp::fit_baked_sun(world.mesh));
+            mark("sun");
+        }
+        gp::refresh_lod(*scene);
+        gp::weld_world(*scene);
+        mark("weld");
+        if (!cachePath.empty() && !shortOfMemory) {
+            std::shared_ptr<const gp::SceneGeometry> written = scene;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                std::string failure;
+                if (!gp::write_scene_cache(cachePath, cacheKey, *written, &failure)) {
+                    NSLog(@"GothicPort: scene cache: %s", failure.c_str());
+                }
+            });
+        }
+    }
+    return result;
+}
+
 int start_minutes() {
     int minutes = 10 * 60;
     if (const char* time = std::getenv("GP_GAME_TIME")) {
@@ -184,7 +261,7 @@ bool run_world_scripts(const std::string& game_dir, const std::string& world_fil
 }
 
 void build_world_effects(const std::string& game_dir, const gp::World& world, const gp::Vfs& vfs,
-                         gp::EffectScene& effects) {
+                         gp::EffectScene& effects, const std::vector<std::string>& extra = {}) {
     std::string error;
     auto file = gp::MappedFile::open(gp::find_compiled_script(game_dir, "PARTICLEFX.DAT"), &error);
     gp::DaedalusScript script;
@@ -206,6 +283,7 @@ void build_world_effects(const std::string& game_dir, const gp::World& world, co
     }
     visuals.push_back("PFX_DUST");
     for (const std::string& spark : gp::NpcSimulation::spark_names()) visuals.push_back(spark);
+    visuals.insert(visuals.end(), extra.begin(), extra.end());
     gp::build_effects(world, vfs, loaded ? &script : nullptr, effects, &flares, &visuals);
     gp::read_light_presets(game_dir, effects.light_presets);
 }
@@ -285,6 +363,13 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
     BOOL _battleAttackUsed;
     std::shared_ptr<gp::Journal> _journal;
     std::shared_ptr<gp::Interaction> _interaction;
+    std::shared_ptr<gp::World> _sceneWorld;
+    std::shared_ptr<const gp::Vfs> _sceneVfs;
+    std::shared_ptr<gp::SceneGeometry> _sceneData;
+    std::vector<float> _settleApplied;
+    uint32_t _sceneKey;
+    NSString* _sceneWorldName;
+    BOOL _sceneBuilding;
     UILabel* _statusLabel;
     GameUiLoadingView* _loadingView;
     NSMutableArray<dispatch_block_t>* _loadVideos;
@@ -298,6 +383,8 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
     CGPoint _moveOrigin;
     UITouch* _lookTouch;
     CGPoint _lookLast;
+    simd_float2 _lookScale;
+    float _stickGain;
 }
 
 - (instancetype)initWithGameDirectory:(NSString*)gameDirectory {
@@ -327,7 +414,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
 
-    if (_loadingImage && !_loadingView && !_worldShown && _worldStarted) [self setUpLoadingView];
+    if (!_loadingView && !_worldShown && _worldStarted) [self setUpLoadingView];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -337,11 +424,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         [self loadWorld];
     }
     UIScreen* screen = self.view.window.windowScene.screen;
-    NSInteger wanted = [NSUserDefaults.standardUserDefaults integerForKey:@"frame_rate"];
-    if (const char* value = std::getenv("GP_FPS")) wanted = std::atoi(value);
-    if (wanted <= 0) wanted = 60;
-    const NSInteger maximum = screen ? screen.maximumFramesPerSecond : 60;
-    static_cast<MTKView*>(self.view).preferredFramesPerSecond = std::min(wanted, maximum);
+    [self applyFrameRate];
     if (const char* value = std::getenv("GP_RENDER_SCALE"); value && screen) {
         self.view.contentScaleFactor = screen.nativeScale * std::clamp(std::atof(value), 0.25, 1.0);
     }
@@ -431,6 +514,10 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     MTKView* view = (MTKView*)self.view;
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(pauseForBackground)
+                                               name:UIApplicationDidEnterBackgroundNotification
+                                             object:nil];
     [self setUpStatusLabel];
 
     _blackout = [[UIView alloc] initWithFrame:view.bounds];
@@ -472,9 +559,21 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         if (strongSelf) [strongSelf screenOpened:open];
     };
     __weak GameViewController* weakMenu = self;
+    [self readControlOptions];
     _gameUi.settingChanged = ^(NSString* key, float value) {
         if ([key isEqualToString:@"music_volume"]) [GameAudio.shared setMusicVolume:value];
+        if ([key isEqualToString:@"opt.SOUND.musicEnabled"]) {
+            id volume = [NSUserDefaults.standardUserDefaults objectForKey:@"music_volume"];
+            [GameAudio.shared setMusicVolume:volume ? [volume floatValue] : 1.0f];
+        }
         if ([key hasPrefix:@"opt.VIDEO.zVid"]) [weakMenu applyPictureSettings];
+        if ([key hasPrefix:@"opt.GAME."]) [weakMenu readControlOptions];
+        if ([key isEqualToString:@"frame_rate"]) [weakMenu applyFrameRate];
+        if ([key isEqualToString:@"enhanced_graphics"] || [key isEqualToString:kGraphicsOffKey] ||
+            [key isEqualToString:kViewDistanceKey]) {
+            [weakMenu applyGraphicsSettings];
+        }
+        if ([key isEqualToString:@"enhanced_controls"]) [weakMenu applyControlMode];
     };
     _gameUi.menuAction = ^(GameUiMenuAction action) {
         GameViewController* strongSelf = weakMenu;
@@ -498,7 +597,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         }
         strongSelf->_worldStarted = YES;
         [strongSelf->_gameUi closeScreen];
-        if (strongSelf->_loadingImage && !strongSelf->_loadingView) [strongSelf setUpLoadingView];
+        if (!strongSelf->_loadingView) [strongSelf setUpLoadingView];
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakMenu loadWorld];
         });
@@ -998,6 +1097,8 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         auto interaction = std::make_shared<gp::Interaction>();
         NSString* lightmapCache = @"";
         uint64_t lightmapKey = 0;
+        std::vector<float> settleApplied;
+        uint32_t sceneKey = 0;
         __block gp::FocusSetup focus;
         __block gp::FocusSetup focusMelee;
         __block gp::FocusSetup focusRanged;
@@ -1032,59 +1133,14 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
             gp::prepare_world_items(*world, population, *itemCatalog);
             scene = std::make_shared<gp::SceneGeometry>(gp::build_scene(*world, *vfs));
             mark("scene");
-            const gp::GraphicsSettings graphics =
-                gp::graphics_from_environment([NSUserDefaults.standardUserDefaults boolForKey:@"enhanced_graphics"],
-                                              TARGET_OS_MACCATALYST);
-            const std::string cachePath = graphics.enhanced ? scene_cache_path(worldName, cacheDirectory) : std::string();
-            const uint64_t cacheKey = cachePath.empty() ? 0 : scene_cache_key(*scene, graphics);
-            if (!cachePath.empty()) {
-                lightmapCache = @((cachePath.substr(0, cachePath.size() - 6) + ".lightmaps").c_str());
-                lightmapKey = cacheKey;
+            const gp::GraphicsSettings graphics = app_graphics_settings();
+            const SceneProcessing processed = process_scene(scene, *world, graphics, worldName, cacheDirectory, mark);
+            if (!processed.cache_path.empty()) {
+                lightmapCache = @((processed.cache_path.substr(0, processed.cache_path.size() - 6) + ".lightmaps").c_str());
+                lightmapKey = processed.cache_key;
             }
-            bool shortOfMemory = false;
-            const bool cached = !cachePath.empty() && gp::read_scene_cache(cachePath, cacheKey, *scene);
-            if (!cachePath.empty()) mark(cached ? "cache" : "hash");
-            if (!cached && (graphics.terrain_smoothing || graphics.ground_blend)) {
-                gp::SmoothOptions options;
-                if (!graphics.terrain_smoothing) {
-                    options.curve = false;
-                    options.objects = false;
-                    options.min_edge = std::numeric_limits<float>::max();
-                }
-                if (graphics.ground_blend) options.boundary_edge = 200.0f;
-                options.round = graphics.round_objects;
-                if (const char* shape = std::getenv("GP_TERRAIN_SHAPE")) options.loop = std::strcmp(shape, "pn") != 0;
-                const gp::SceneGeometry before = graphics.terrain_smoothing ? gp::world_surface(*scene) : gp::SceneGeometry{};
-                const gp::SmoothStats smoothed = gp::smooth_world(*scene, options);
-                shortOfMemory = smoothed.out_of_memory;
-                if (shortOfMemory) NSLog(@"GothicPort: smoothing stopped early, out of memory");
-                if (graphics.terrain_smoothing) gp::settle_on_surface(before, *scene, *world);
-                mark("smooth");
-            }
-            if (!cached) {
-                if (graphics.ground_blend) {
-                    gp::blend_ground(*scene);
-                    mark("blend");
-                }
-                gp::assign_rooms(*scene);
-                mark("rooms");
-                if (graphics.shadows && graphics.replace_baked_shadows) {
-                    gp::restore_scene_sunlight(*scene, gp::fit_baked_sun(world->mesh));
-                    mark("sun");
-                }
-                gp::refresh_lod(*scene);
-                gp::weld_world(*scene);
-                mark("weld");
-                if (!cachePath.empty() && !shortOfMemory) {
-                    std::shared_ptr<const gp::SceneGeometry> written = scene;
-                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                        std::string failure;
-                        if (!gp::write_scene_cache(cachePath, cacheKey, *written, &failure)) {
-                            NSLog(@"GothicPort: scene cache: %s", failure.c_str());
-                        }
-                    });
-                }
-            }
+            settleApplied = scene->settle.vob_shift;
+            sceneKey = scene_processing_key(graphics);
             gp::apply_settle(scene->settle, *world);
             triggers->build(*world, *scene);
             mark("triggers");
@@ -1239,7 +1295,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
                 }
             }
             mark("mobs");
-            build_world_effects(directory.UTF8String, *world, *vfs, *effects);
+            build_world_effects(directory.UTF8String, *world, *vfs, *effects, simulation->population().blood_visuals());
             build_test_actors(*world, *vfs, *actors, *collision);
             mark("effects");
             simulation->set_collision(std::make_shared<const gp::StaticCollision>(scene));
@@ -1286,6 +1342,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
             strongSelf->_itemCatalog = itemCatalog;
             strongSelf->_heroBag = heroBag;
             strongSelf->_simulationRef = simulation;
+            [strongSelf applyBloodOption];
             [strongSelf->_lockTimer invalidate];
             __weak GameViewController* weakLock = strongSelf;
             strongSelf->_lockTimer = [NSTimer scheduledTimerWithTimeInterval:kLockpickPoll
@@ -1587,6 +1644,13 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
                                        name:worldName];
             if (strongSelf->_restore && strongSelf->_restore->start.empty()) [strongSelf->_renderer restoreSky:strongSelf->_restore->sky];
             [strongSelf wireTriggers:triggers simulation:simulation mobs:mobs actors:actors];
+            strongSelf->_sceneWorld = scene ? world : nullptr;
+            strongSelf->_sceneVfs = vfs;
+            strongSelf->_sceneData = scene;
+            strongSelf->_settleApplied = settleApplied;
+            strongSelf->_sceneKey = sceneKey;
+            strongSelf->_sceneWorldName = worldName;
+            [strongSelf rebuildSceneIfNeeded];
             strongSelf->_controls.hidden = !strongSelf->_renderer.heroMode || strongSelf->_gameUi.screenOpen;
             if (strongSelf->_renderer.heroMode) {
                 [strongSelf->_closeButton removeFromSuperview];
@@ -1869,6 +1933,11 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
     _renderer.heroDrawMagic = YES;
 }
 
+- (void)pauseForBackground {
+    if (!_worldShown || _gameUi.pausesWorld || ![self menuAllowed]) return;
+    [_gameUi openMenu];
+}
+
 - (BOOL)menuAllowed {
     if (!_simulationRef || !_renderer.heroMode) return YES;
     if (GameVideo.shared.playing) return NO;
@@ -1962,7 +2031,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
     }
     NSString* statePath = [self savePath:slot extension:@"gpsave"];
     NSString* infoPath = [self savePath:slot extension:@"plist"];
-    GameUiLoadingView* overlay = [GameUiLoadingView installSavingInView:self.view gameDirectory:_gameDirectory];
+    GameUiLoadingView* overlay = [GameUiLoadingView installSavingInView:self.view gameDirectory:_gameDirectory world:_world];
     _savingView = overlay;
     const BOOL heldBefore = _renderer.worldHeld;
     _renderer.worldHeld = YES;
@@ -2018,7 +2087,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         _restore = nullptr;
         _worldStarted = YES;
         [_gameUi closeScreen];
-        if (_loadingImage && !_loadingView) [self setUpLoadingView];
+        if (!_loadingView) [self setUpLoadingView];
         __weak GameViewController* weakSelf = self;
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf loadWorld];
@@ -2196,6 +2265,41 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         if (def && stack.count > 0 && def->instance.starts_with("ITWR_MAP")) return YES;
     }
     return NO;
+}
+
+- (void)applyControlMode {
+    if (std::getenv("GP_ENHANCED_CONTROLS")) return;
+    _renderer.enhancedControls = [NSUserDefaults.standardUserDefaults boolForKey:@"enhanced_controls"];
+#if TARGET_OS_MACCATALYST
+    [_macInput reloadOptions];
+#endif
+}
+
+- (void)applyFrameRate {
+    UIScreen* screen = self.view.window.windowScene.screen;
+    NSInteger wanted = [NSUserDefaults.standardUserDefaults integerForKey:@"frame_rate"];
+    if (const char* value = std::getenv("GP_FPS")) wanted = std::atoi(value);
+    if (wanted <= 0) wanted = 60;
+    const NSInteger maximum = screen ? screen.maximumFramesPerSecond : 60;
+    static_cast<MTKView*>(self.view).preferredFramesPerSecond = std::min(wanted, maximum);
+}
+
+- (float)gameOptionValue:(const char*)key fallback:(float)fallback {
+    NSString* value = game_option(_gameDirectory, "GAME", key);
+    return value ? value.floatValue : fallback;
+}
+
+- (void)readControlOptions {
+    const float invert = [self gameOption:@"camLookaroundInverse" fallback:0] != 0 ? -1.0f : 1.0f;
+    const float horizontal = [self gameOptionValue:"rightStickHorSensitivity" fallback:kSensitivityDefault];
+    const float vertical = [self gameOptionValue:"rightStickVerSensitivity" fallback:kSensitivityDefault];
+    const float stick = [self gameOptionValue:"leftStickSensitivity" fallback:kSensitivityDefault];
+    _lookScale = simd_make_float2(touch_look_sensitivity(horizontal), touch_look_sensitivity(vertical) * invert);
+    _stickGain = touch_stick_sensitivity(stick);
+}
+
+- (void)applyBloodOption {
+    if (_simulationRef) _simulationRef->set_blood_mode([self gameOption:@"bloodDetail" fallback:2]);
 }
 
 - (int)gameOption:(NSString*)key fallback:(int)fallback {
@@ -2494,6 +2598,67 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
     return _progression->talent(size_t(_sneakTalent)) > 0 ? YES : NO;
 }
 
+- (void)applyGraphicsSettings {
+    if (!_renderer) return;
+    [_renderer applyGraphics:app_graphics_settings() view:static_cast<MTKView*>(self.view)];
+    [self rebuildSceneIfNeeded];
+}
+
+- (void)rebuildSceneIfNeeded {
+    if (!_renderer || !_sceneData || !_sceneWorld || !_sceneVfs || _sceneBuilding) return;
+    const gp::GraphicsSettings graphics = app_graphics_settings();
+    const uint32_t key = scene_processing_key(graphics);
+    if (key == _sceneKey) return;
+    _sceneBuilding = YES;
+    const std::shared_ptr<gp::World> world = _sceneWorld;
+    const std::shared_ptr<const gp::Vfs> vfs = _sceneVfs;
+    const std::vector<float> settle = _settleApplied;
+    NSString* worldName = _sceneWorldName;
+    NSString* cacheDirectory = _cacheDirectory;
+    __weak GameViewController* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const auto start = std::chrono::steady_clock::now();
+        std::shared_ptr<gp::SceneGeometry> scene;
+        SceneProcessing processed;
+        try {
+            scene = std::make_shared<gp::SceneGeometry>(gp::build_scene(*world, *vfs, {}, &settle));
+            processed = process_scene(scene, *world, graphics, worldName, cacheDirectory, [](const char*) {});
+        } catch (const std::bad_alloc&) {
+            NSLog(@"GothicPort: out of memory rebuilding the scene geometry");
+            scene.reset();
+        }
+        NSLog(@"GothicPort: scene geometry rebuilt in %.0f ms",
+              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        NSString* lightmapCache = processed.cache_path.empty()
+                                      ? @""
+                                      : @((processed.cache_path.substr(0, processed.cache_path.size() - 6) + ".lightmaps").c_str());
+        const uint64_t lightmapKey = processed.cache_key;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            GameViewController* owner = weakSelf;
+            if (!owner) return;
+            owner->_sceneBuilding = NO;
+            if (scene && owner->_sceneWorld == world && scene_processing_key(app_graphics_settings()) == key) {
+                [owner adoptScene:scene key:key lightmapCache:lightmapCache lightmapKey:lightmapKey];
+            }
+            [owner rebuildSceneIfNeeded];
+        });
+    });
+}
+
+- (void)adoptScene:(std::shared_ptr<gp::SceneGeometry>)scene
+               key:(uint32_t)key
+     lightmapCache:(NSString*)lightmapCache
+       lightmapKey:(uint64_t)lightmapKey {
+    _sceneKey = key;
+    if (_triggers) _triggers->mirror_scene(scene.get());
+    [_renderer setLightmapCache:lightmapCache key:lightmapKey];
+    if (![_renderer replaceScene:scene view:static_cast<MTKView*>(self.view)]) {
+        if (_triggers) _triggers->mirror_scene(_sceneData.get());
+        return;
+    }
+    _sceneData = scene;
+}
+
 - (void)screenOpened:(BOOL)open {
     MTKView* metalView = static_cast<MTKView*>(self.view);
     const BOOL pause = open && _gameUi.pausesWorld;
@@ -2502,7 +2667,12 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
     _renderer.inventoryOpen = open && _gameUi.inventoryOpen;
     if (_simulationRef) _simulationRef->set_hero_inventory_open(open && (_gameUi.inventoryOpen || _uiBridge.uiStealOpen));
     _controls.hidden = open || !_renderer.heroMode;
-    if (!open) return;
+    [GameAudio.shared setMenuOpen:open && _gameUi.pausesWorld];
+    GameHaptics.shared.suspended = open && _gameUi.pausesWorld;
+    if (!open) {
+        [self applyBloodOption];
+        return;
+    }
     [self stopWeaponKey];
     _moveTouch = nil;
     _lookTouch = nil;
@@ -2555,7 +2725,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
         const CGPoint point = [touch locationInView:self.view];
         if (touch == _moveTouch) {
             simd_float2 stick = simd_make_float2(float((point.x - _moveOrigin.x) / kStickRadius),
-                                                 float((point.y - _moveOrigin.y) / kStickRadius));
+                                                 float((point.y - _moveOrigin.y) / kStickRadius)) * _stickGain;
             const float length = simd_length(stick);
             if (length > 1.0f) {
                 stick /= length;
@@ -2565,7 +2735,7 @@ void give_test_items(gp::Inventory& bag, gp::ItemCatalog& catalog) {
                               knob:CGPointMake(_moveOrigin.x + stick.x * kStickRadius,
                                                _moveOrigin.y + stick.y * kStickRadius)];
         } else if (touch == _lookTouch) {
-            [_renderer addLookDelta:simd_make_float2(float(point.x - _lookLast.x), float(point.y - _lookLast.y))];
+            [_renderer addLookDelta:simd_make_float2(float(point.x - _lookLast.x), float(point.y - _lookLast.y)) * _lookScale];
             _lookLast = point;
         }
     }

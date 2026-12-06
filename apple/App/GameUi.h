@@ -162,7 +162,7 @@ typedef NS_ENUM(NSInteger, GameUiMacKey) {
                  gameDirectory:(NSString*)gameDirectory
                          world:(NSString*)world
                       fallback:(UIImage*)fallback;
-+ (instancetype)installSavingInView:(UIView*)host gameDirectory:(NSString*)gameDirectory;
++ (instancetype)installSavingInView:(UIView*)host gameDirectory:(NSString*)gameDirectory world:(NSString*)world;
 
 @property(nonatomic) float progress;
 

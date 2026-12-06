@@ -21,4 +21,5 @@
 @property(nonatomic, readonly) BOOL wantsPointerLock;
 - (nonnull instancetype)initWithHost:(nonnull id<MacInputHost>)host view:(nonnull UIView*)view;
 - (void)stop;
+- (void)reloadOptions;
 @end

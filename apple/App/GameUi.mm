@@ -199,7 +199,7 @@ constexpr CGFloat kButton = 44;
 constexpr CGFloat kCloseSize = 27;
 constexpr CGFloat kCloseTop = 7;
 constexpr CGFloat kCloseRight = 4;
-constexpr CGFloat kCloseIconPart = 0.62;
+constexpr CGFloat kCloseIconPart = 0.7;
 constexpr CGFloat kCloseGlyph = 20;
 constexpr CGFloat kLineSpacing = 1.15;
 constexpr CGFloat kSlotSize = 55;
@@ -297,6 +297,120 @@ constexpr CGFloat kHotbarCountScale = 0.8;
 constexpr NSInteger kHotbarPerPage = 2;
 constexpr CGFloat kHotbarAlpha = 0.8;
 constexpr NSInteger kSpellbarPerPage = 3;
+constexpr size_t kMacSpellKeys = 7;
+constexpr CGFloat kOptionTravelStart = 33.0 / 512.0;
+constexpr CGFloat kOptionTravelEnd = 479.0 / 512.0;
+constexpr CGFloat kOptionFillHeight = 34.0 / 72.0;
+constexpr CGFloat kOptionFillCentre = 40.5 / 72.0;
+constexpr int32_t kOptionTitleX = 654;
+constexpr int32_t kOptionTitleY = 1157;
+constexpr int32_t kOptionTitleWidth = 6885;
+constexpr int32_t kOptionPageX = 2053;
+constexpr int32_t kOptionPageY = 2821;
+constexpr int32_t kOptionPageWidth = 4086;
+constexpr int32_t kOptionRowY = 2078;
+constexpr int32_t kOptionRowPitch = 743;
+constexpr int32_t kOptionLabelX = 817;
+constexpr int32_t kOptionLabelWidth = 3861;
+constexpr int32_t kOptionControlInset = 20;
+constexpr int32_t kOptionControlHeight = 514;
+constexpr int32_t kOptionChoiceX = 5097;
+constexpr int32_t kOptionChoiceWidth = 1859;
+constexpr int32_t kOptionArrowGap = 30;
+constexpr int32_t kOptionSliderX = 4719;
+constexpr int32_t kOptionSliderWidth = 2615;
+constexpr int32_t kOptionResetY = 6536;
+constexpr int32_t kOptionResetWidth = 8100;
+
+enum class OptionKind { Plain, Link, Item, Distance };
+
+constexpr const char* kGraphicsPage = "GP_GRAPHICS";
+constexpr float kViewDistanceDefault = 1.5f;
+constexpr float kViewDistanceMin = 1.0f;
+constexpr float kViewDistanceMax = 4.0f;
+constexpr CGFloat kOptionDisabledAlpha = 0.35;
+
+struct MobileOption {
+    const char* section;
+    const char* key;
+    const char* defaults;
+    bool slider;
+    bool from_game;
+    const char* label;
+    const char* choices;
+    float fallback;
+    OptionKind kind = OptionKind::Plain;
+};
+
+struct MobilePage {
+    const char* menu;
+    const char* title;
+    const char* entry;
+    std::vector<MobileOption> rows;
+    bool reset;
+    bool own_text = false;
+};
+
+const std::vector<MobilePage>& mobile_pages() {
+    static const std::vector<MobilePage> pages = {
+        {"MENU_OPT_GAME", "GAME SETTINGS", "Game",
+         {{"GAME", "subTitles", nullptr, false, true, "Subtitles", "no|yes", 0},
+          {"GAME", "animatedWindows", nullptr, false, true, "Animated Windows", "no|yes", 1},
+          {"GAME", "bloodDetail", nullptr, false, true, "Gore", "none|little|more|much", 2}},
+         false},
+        {"MENU_OPT_VIDEO", "VIDEO SETTINGS", "Video",
+         {{"VIDEO", "zVidBrightness", nullptr, true, true, "Brightness", nullptr, 0.5f},
+          {"VIDEO", "zVidContrast", nullptr, true, true, "Contrast", nullptr, 0.5f},
+          {"VIDEO", "zVidGamma", nullptr, true, true, "Gamma", nullptr, 0.5f},
+          {"VIDEO", "perfQualityIndex", "enhanced_graphics", false, false, "Graphics Mode", "Original|Enhanced", 0,
+           OptionKind::Link},
+          {"VIDEO", "perfFPSLimit", "frame_rate", false, false, "FPS Limit", "60|30", 0}},
+         true},
+        {"MENU_OPT_AUDIO", "SOUND SETTINGS", "Sound",
+         {{"SOUND", "soundVolume", "sound_volume", true, true, "Effects&Language", nullptr, 1},
+          {"SOUND", "musicVolume", "music_volume", true, true, "Music Volume", nullptr, 1},
+          {"SOUND", "musicEnabled", nullptr, false, true, "Music", "off|on", 1},
+          {"SOUND", "soundUseReverb", nullptr, false, true, "Reverb Effects", "off|on", 1}},
+         false},
+        {"MENU_OPT_CONTROLS", "CONTROLS SETTINGS", "Controls",
+         {{"GAME", "camLookaroundInverse", nullptr, false, true, "Invert View", "no|yes", 0},
+          {"GAME", "leftStickSensitivity", nullptr, true, false, "Control", nullptr, 0.5f},
+          {"GAME", "rightStickHorSensitivity", nullptr, true, false, "Camera (Hor.)", nullptr, 0.5f},
+          {"GAME", "rightStickVerSensitivity", nullptr, true, false, "Camera (Vert.)", nullptr, 0.5f},
+          {"GAME", "gamepadVibration", nullptr, false, false, "Vibration", "no|yes", 0},
+          {"GAME", "controlMode", "enhanced_controls", false, false, "Control Mode", "control.mode.choices", 0}},
+         true, true},
+    };
+    return pages;
+}
+
+std::vector<MobileOption> graphics_page_rows(bool gothic1) {
+    std::vector<MobileOption> rows = {
+        {"VIDEO", "perfQualityIndex", "enhanced_graphics", false, false, "Graphics Mode", "Original|Enhanced", 0},
+        {"VIDEO", "viewDistance", "view_distance", true, false, "View Distance", nullptr,
+         (kViewDistanceDefault - kViewDistanceMin) / (kViewDistanceMax - kViewDistanceMin), OptionKind::Distance}};
+    for (const gp::GraphicsItem& item : gp::graphics_items()) {
+        if (item.gothic1_only && !gothic1) continue;
+        rows.push_back({"GRAPHICS", item.key, nullptr, false, false, item.label, "no|yes", 1, OptionKind::Item});
+    }
+    return rows;
+}
+
+NSArray<NSString*>* graphics_off_tokens() {
+    NSString* list = [NSUserDefaults.standardUserDefaults stringForKey:kGraphicsOffKey] ?: @"";
+    NSMutableArray<NSString*>* tokens = [NSMutableArray array];
+    for (NSString* token in [list componentsSeparatedByString:@","]) {
+        if (token.length > 0) [tokens addObject:token];
+    }
+    return tokens;
+}
+
+const MobilePage* mobile_page(const std::string& menu) {
+    for (const MobilePage& page : mobile_pages()) {
+        if (menu == page.menu) return &page;
+    }
+    return nullptr;
+}
 constexpr CGFloat kSpellbarOffset = 2.65;
 constexpr CGFloat kRailTopPart = 0.1465;
 constexpr CGFloat kRailTilePitch = 39.3;
@@ -343,6 +457,7 @@ constexpr CGFloat kStartEntryPitch = 0.086;
 constexpr CGFloat kStartEntryLine = 34;
 constexpr CGFloat kStartVersionCentre = 0.852;
 constexpr NSInteger kLoadSlots = 21;
+constexpr NSInteger kMenuExtTag = -2;
 constexpr CGFloat kLoadListLeft = 0.243;
 constexpr CGFloat kLoadListRight = 0.525;
 constexpr CGFloat kLoadListTop = 0.1233;
@@ -588,6 +703,48 @@ CGRect alpha_bounds(const gp::Image& image) {
     }
     if (right < left || bottom < top) return CGRectMake(0, 0, image.width, image.height);
     return CGRectMake(left, top, right - left + 1, bottom - top + 1);
+}
+
+CGRect clear_window(UIImage* image) {
+    CGImageRef source = image.CGImage;
+    if (!source) return CGRectMake(0, 0, 1, 1);
+    const size_t width = CGImageGetWidth(source);
+    const size_t height = CGImageGetHeight(source);
+    if (width == 0 || height == 0) return CGRectMake(0, 0, 1, 1);
+    std::vector<uint8_t> pixels(width * height * 4);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels.data(), width, height, 8, width * 4, space,
+                                                 kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (!context) return CGRectMake(0, 0, 1, 1);
+    CGContextDrawImage(context, CGRectMake(0, 0, width, height), source);
+    CGContextRelease(context);
+    auto run = [&](bool horizontal) {
+        const size_t count = horizontal ? width : height;
+        const size_t fixed = horizontal ? height / 2 : width / 2;
+        size_t best_start = 0, best_end = 0, start = 0;
+        bool open = false;
+        for (size_t i = 0; i < count; ++i) {
+            const size_t x = horizontal ? i : fixed;
+            const size_t y = horizontal ? fixed : i;
+            const bool clear = pixels[(y * width + x) * 4 + 3] < 128;
+            if (clear && !open) {
+                start = i;
+                open = true;
+            }
+            if (!clear) open = false;
+            if (open && i + 1 - start > best_end - best_start) {
+                best_start = start;
+                best_end = i + 1;
+            }
+        }
+        return std::make_pair(best_start, best_end);
+    };
+    const auto [left, right] = run(true);
+    const auto [top, bottom] = run(false);
+    if (right - left < width / 4 || bottom - top < height / 4) return CGRectMake(0, 0, 1, 1);
+    return CGRectMake(CGFloat(left) / width, CGFloat(top) / height, CGFloat(right - left) / width,
+                      CGFloat(bottom - top) / height);
 }
 
 CGRect frame_window(const gp::Image& image) {
@@ -1061,6 +1218,12 @@ static const int32_t kScriptKeyMouseLeft = 524;
 @property(nonatomic) UIImage* dropIcon;
 @property(nonatomic) UIImage* dropIconPressed;
 @property(nonatomic) UIImage* quickEmpty;
+@property(nonatomic) UIImage* hudQuickBack;
+@property(nonatomic) UIImage* optionArrow;
+@property(nonatomic) UIImage* optionKnob;
+@property(nonatomic) UIImage* optionTrack;
+@property(nonatomic) UIImage* optionFill;
+@property(nonatomic) UIImage* optionBox;
 @property(nonatomic) UIImage* quickGhost;
 @property(nonatomic) UIImage* spellGhost;
 @property(nonatomic) UIImage* gridMore;
@@ -1180,6 +1343,12 @@ static const int32_t kScriptKeyMouseLeft = 524;
     assets.dropIcon = ui_asset(@"drop", 3);
     assets.dropIconPressed = ui_asset(@"drop-pressed", 3);
     assets.quickEmpty = ui_asset(@"quick-empty", 3);
+    assets.hudQuickBack = ui_asset(@"hud-back-quick", 3);
+    assets.optionArrow = ui_asset(@"option-arrow", 3);
+    assets.optionKnob = ui_asset(@"option-knob", 3);
+    assets.optionTrack = ui_asset(@"option-track", 3);
+    assets.optionFill = ui_asset(@"option-fill", 3);
+    assets.optionBox = ui_asset(@"option-box", 3);
     assets.quickGhost = ui_asset(@"quick-ghost", 3);
     assets.spellGhost = ui_asset(@"spell-ghost", 3);
     assets.gridMore = ui_asset(@"grid-more", 3);
@@ -1516,6 +1685,86 @@ static const int32_t kScriptKeyMouseLeft = 524;
 
 @end
 
+@interface GameUiOptionSlider : UIControl
+@property(nonatomic) float value;
+- (instancetype)initWithFrame:(CGRect)frame track:(UIImage*)track fill:(UIImage*)fill knob:(UIImage*)knob;
+@end
+
+@implementation GameUiOptionSlider {
+    UIImageView* _track;
+    UIView* _fillClip;
+    UIImageView* _fill;
+    UIImageView* _knob;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame track:(UIImage*)track fill:(UIImage*)fill knob:(UIImage*)knob {
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+    _track = [[UIImageView alloc] initWithImage:track];
+    _fillClip = [[UIView alloc] initWithFrame:CGRectZero];
+    _fillClip.clipsToBounds = YES;
+    _fill = [[UIImageView alloc] initWithImage:fill];
+    [_fillClip addSubview:_fill];
+    _knob = [[UIImageView alloc] initWithImage:knob];
+    _knob.contentMode = UIViewContentModeScaleAspectFit;
+    for (UIView* view in @[ _track, _fillClip, _knob ]) {
+        view.userInteractionEnabled = NO;
+        [self addSubview:view];
+    }
+    if (!track) {
+        _track.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.8];
+        _fill.backgroundColor = [UIColor colorWithWhite:0.6 alpha:0.9];
+        _knob.backgroundColor = [UIColor colorWithWhite:0.75 alpha:1];
+    }
+    return self;
+}
+
+- (void)setValue:(float)value {
+    _value = std::clamp(value, 0.0f, 1.0f);
+    [self setNeedsLayout];
+}
+
+- (CGFloat)from {
+    return CGRectGetWidth(self.bounds) * kOptionTravelStart;
+}
+
+- (CGFloat)to {
+    return CGRectGetWidth(self.bounds) * kOptionTravelEnd;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    const CGFloat width = CGRectGetWidth(self.bounds);
+    const CGFloat height = CGRectGetHeight(self.bounds);
+    _track.frame = self.bounds;
+    const CGFloat fillHeight = std::round(height * kOptionFillHeight);
+    const CGFloat fillTop = std::round(height * kOptionFillCentre - fillHeight * 0.5);
+    const CGFloat centre = std::round([self from] + ([self to] - [self from]) * _value);
+    _fillClip.frame = CGRectMake(0, fillTop, centre, fillHeight);
+    _fill.frame = CGRectMake(0, 0, width, fillHeight);
+    _knob.frame = CGRectMake(centre - std::round(height * 0.5), 0, height, height);
+}
+
+- (void)trackTouch:(UITouch*)touch {
+    const CGFloat span = std::max<CGFloat>(1, [self to] - [self from]);
+    const float value = float(std::clamp<CGFloat>(([touch locationInView:self].x - [self from]) / span, 0, 1));
+    if (value == _value) return;
+    self.value = value;
+    [self sendActionsForControlEvents:UIControlEventValueChanged];
+}
+
+- (BOOL)beginTrackingWithTouch:(UITouch*)touch withEvent:(UIEvent*)event {
+    [self trackTouch:touch];
+    return YES;
+}
+
+- (BOOL)continueTrackingWithTouch:(UITouch*)touch withEvent:(UIEvent*)event {
+    [self trackTouch:touch];
+    return YES;
+}
+
+@end
+
 @interface GameUiChoiceButton : UIButton
 @property(nonatomic) UIView* focusView;
 @end
@@ -1738,12 +1987,18 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
     NSInteger _mapIndex;
     std::vector<std::string> _settingsStack;
     std::vector<size_t> _settingsItems;
+    std::vector<MobileOption> _mobileRows;
+    UIScrollView* _graphicsScrollView;
+    NSString* _gameLanguage;
+    CGFloat _graphicsScroll;
+    NSMutableDictionary<NSString*, NSArray<NSString*>*>* _gameOptionText;
     GameUiScreen _settingsReturn;
     NSMutableArray<UIView*>* _stripArrows;
     UIView* _printView;
     UIImageView* _barkView;
     CFTimeInterval _printScrollAt;
     GameUiScreen _loadReturn;
+    BOOL _menuExt;
     BOOL _saveMode;
     uint64_t _inventoryRevision;
     BOOL _stateFilled;
@@ -1961,7 +2216,7 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
     [self addSubview:_hud];
 
     _portraitImage = [[UIImageView alloc] initWithImage:_assets.portrait];
-    _portraitImage.contentMode = UIViewContentModeScaleAspectFill;
+    _portraitImage.contentMode = UIViewContentModeScaleAspectFit;
     _portraitImage.clipsToBounds = YES;
     [_hud addSubview:_portraitImage];
     _portraitFrame = [[UIImageView alloc] initWithImage:_assets.portraitFrame];
@@ -2046,8 +2301,8 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
         const gp::UiItem* item = [self itemWithId:_quick[size_t(slot)]];
         UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.frame = CGRectMake(std::round(centre - kHotbarSlot * 0.5), 0, kHotbarSlot, kHotbarSlot);
-        if (_assets.quickEmpty) {
-            [button setBackgroundImage:_assets.quickEmpty forState:UIControlStateNormal];
+        if (UIImage* back = _assets.hudQuickBack ?: _assets.quickEmpty) {
+            [button setBackgroundImage:back forState:UIControlStateNormal];
         } else {
             button.layer.cornerRadius = kHotbarSlot * 0.5;
             button.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.75];
@@ -2219,8 +2474,8 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
         const gp::UiItem* item = spells[size_t(slot)].item >= 0 ? &spells[size_t(slot)] : nullptr;
         UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.frame = CGRectMake(std::round(centre - kHotbarSlot * 0.5), 0, kHotbarSlot, kHotbarSlot);
-        if (_assets.quickEmpty) {
-            [button setBackgroundImage:_assets.quickEmpty forState:UIControlStateNormal];
+        if (UIImage* back = _assets.hudQuickBack ?: _assets.quickEmpty) {
+            [button setBackgroundImage:back forState:UIControlStateNormal];
         } else {
             button.layer.cornerRadius = kHotbarSlot * 0.5;
             button.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.75];
@@ -2655,6 +2910,11 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
         if (_menuAction) _menuAction(GameUiMenuActionQuit);
         return;
     }
+    if (_screen == GameUiScreenMenu && _menuExt) {
+        _menuExt = NO;
+        [self rebuildScreen];
+        return;
+    }
     if (_screen == GameUiScreenSettings) {
         if (_settingsStack.size() > 1) {
             _settingsStack.pop_back();
@@ -2674,6 +2934,7 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
 
 - (void)closeScreen {
     if (_screen == GameUiScreenNone) return;
+    _menuExt = NO;
     if (_screen == GameUiScreenDialogue) {
         [self closeDialogue];
         return;
@@ -2876,7 +3137,8 @@ NSString* const GameUiMacOptionsChanged = @"GameUiMacOptionsChanged";
                                                             align:gp::TextAlign::Left]
                                : nil;
     const BOOL back = (_screen == GameUiScreenJournal && _journalEntry >= 0) || _screen == GameUiScreenLoad ||
-                      _screen == GameUiScreenStartMenu;
+                      _screen == GameUiScreenStartMenu || _screen == GameUiScreenSettings ||
+                      (_screen == GameUiScreenMenu && _menuExt);
     [_closeButton setBackgroundImage:_assets.buttonSquare ?: _assets.slot forState:UIControlStateNormal];
     [_closeButton setBackgroundImage:_assets.buttonSquarePressed forState:UIControlStateHighlighted];
     _closeButton.backgroundColor = _assets.buttonSquare ? UIColor.clearColor : [UIColor colorWithWhite:0.02 alpha:0.68];
@@ -4977,6 +5239,99 @@ static NSInteger highlighted_choice(UIView* view) {
 }
 
 - (void)buildSettings {
+#if TARGET_OS_MACCATALYST
+    [self buildPcSettings];
+#else
+    [self buildMobileSettings];
+#endif
+}
+
+- (CGFloat)addPcRow:(size_t)index y:(CGFloat)y width:(CGFloat)width row:(CGFloat)row content:(UIView*)content enabled:(BOOL)enabled {
+    const MobileOption& option = _mobileRows[index];
+    const CGFloat scale = [self bodyScale];
+    const CGFloat half = std::round(width * 0.5);
+    UIView* line = [[UIView alloc] initWithFrame:CGRectMake(0, y, width, row)];
+    line.alpha = enabled ? 1.0 : kOptionDisabledAlpha;
+    line.userInteractionEnabled = enabled;
+    [content addSubview:line];
+    UIImage* text = [_assets.fontSmall imageForText:[self mobileLabel:option] scale:scale width:half align:gp::TextAlign::Left];
+    UIImageView* labelView = [self imageViewWith:text color:ui_parchment()];
+    labelView.frame = CGRectMake(std::round(width * 0.08), std::round((row - text.size.height) * 0.5), half, text.size.height);
+    labelView.userInteractionEnabled = NO;
+    if (option.slider) {
+        [line addSubview:labelView];
+        const CGFloat barHeight = std::max(kAmountKnob, _assets.amountBar.size.height);
+        GameUiAmountSlider* control =
+            [[GameUiAmountSlider alloc] initWithFrame:CGRectMake(std::round(width * 0.55), std::round((row - barHeight) * 0.5),
+                                                                 std::round(width * 0.37), barHeight)
+                                                  bar:_assets.amountBar
+                                                 knob:_assets.amountKnob
+                                              pressed:_assets.amountKnobPressed];
+        control.minimum = 0;
+        control.maximum = kSettingsSliderSteps;
+        control.value = NSInteger(std::lround(std::clamp([self mobileValue:option], 0.0f, 1.0f) * float(kSettingsSliderSteps)));
+        control.tag = NSInteger(index);
+        [control addTarget:self action:@selector(slidePcOption:) forControlEvents:UIControlEventValueChanged];
+        [line addSubview:control];
+        return y + row;
+    }
+    UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.frame = line.bounds;
+    [button addSubview:labelView];
+    NSArray<NSString*>* choices = [self mobileChoices:option];
+    const NSInteger count = std::max<NSInteger>(1, NSInteger(choices.count));
+    const NSInteger chosen = std::clamp<NSInteger>(NSInteger(std::lround([self mobileValue:option])), 0, count - 1);
+    NSString* value = choices.count > 0 ? choices[NSUInteger(chosen)] : @"";
+    UIImage* valueImage = [_assets.fontSmall imageForText:value scale:scale width:0 align:gp::TextAlign::Left];
+    UIImageView* valueView = [self imageViewWith:valueImage color:ui_white()];
+    valueView.frame = CGRectMake(std::round(width * 0.62), std::round((row - valueImage.size.height) * 0.5),
+                                 valueImage.size.width, valueImage.size.height);
+    valueView.userInteractionEnabled = NO;
+    [button addSubview:valueView];
+    button.tag = NSInteger(index);
+    [button addTarget:self action:option.kind == OptionKind::Link ? @selector(openMobileLink:) : @selector(nextMobileChoice:)
+        forControlEvents:UIControlEventTouchUpInside];
+    [line addSubview:button];
+    return y + row;
+}
+
+- (void)slidePcOption:(GameUiAmountSlider*)sender {
+    if (sender.tag < 0 || size_t(sender.tag) >= _mobileRows.size()) return;
+    [self setMobileValue:float(sender.value) / float(kSettingsSliderSteps) row:_mobileRows[size_t(sender.tag)]];
+}
+
+- (void)buildPcGraphics {
+    const CGRect area = [self contentRect];
+    const CGFloat width = CGRectGetWidth(area);
+    const CGFloat row = std::round(CGRectGetHeight(area) * kSettingsRow);
+    UIView* content = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, CGRectGetHeight(area))];
+    UIImage* title = [_assets.fontLarge imageForText:[self localText:@"GRAPHICS MODE"]
+                                               scale:[self bodyScale]
+                                               width:width
+                                               align:gp::TextAlign::Center];
+    UIImageView* titleView = [self imageViewWith:title color:ui_gold()];
+    titleView.frame = CGRectMake(0, std::round(row * 0.3), width, title.size.height);
+    [content addSubview:titleView];
+    id<GameUiSource> source = self.source;
+    _mobileRows = graphics_page_rows([source respondsToSelector:@selector(uiGothic1)] && [source uiGothic1]);
+    const BOOL enhanced = self.graphicsEnhanced;
+    CGFloat y = std::round(CGRectGetHeight(area) * kSettingsTop);
+    for (size_t index = 0; index < _mobileRows.size(); ++index) {
+        y = [self addPcRow:index y:y width:width row:row content:content enabled:enhanced || _mobileRows[index].kind == OptionKind::Plain];
+    }
+    content.frame = CGRectMake(0, 0, width, std::max(y, CGRectGetHeight(area)));
+    UIScrollView* scroll = [self scrollViewIn:area content:content];
+    scroll.contentOffset = CGPointMake(0, std::min(_graphicsScroll, std::max<CGFloat>(0, y - CGRectGetHeight(area))));
+    _graphicsScrollView = scroll;
+    [_panel addSubview:scroll];
+}
+
+- (void)buildPcSettings {
+    _graphicsScrollView = nil;
+    if (!_settingsStack.empty() && _settingsStack.back() == kGraphicsPage) {
+        [self buildPcGraphics];
+        return;
+    }
     gp::MenuScript* menus = _assets.menus;
     const gp::MenuDef* menu = menus && !_settingsStack.empty() ? menus->menu(_settingsStack.back()) : nullptr;
     if (!menu) return;
@@ -5073,9 +5428,434 @@ static NSInteger highlighted_choice(UIView* view) {
         [content addSubview:button];
         y += row;
     }
+    _mobileRows.clear();
+    if (_settingsStack.back() == "MENU_OPT_VIDEO") {
+        _mobileRows.push_back({"VIDEO", "perfQualityIndex", "enhanced_graphics", false, false, "Enhanced graphics",
+                               "no|yes", 0, OptionKind::Link});
+    } else if (_settingsStack.back() == "MENU_OPT_CONTROLS") {
+        _mobileRows.push_back({"GAME", "controlMode", "enhanced_controls", false, false, "Control Mode",
+                               "control.mode.choices", 0});
+    }
+    for (size_t index = 0; index < _mobileRows.size(); ++index) {
+        y = [self addPcRow:index y:y width:width row:row content:content enabled:YES];
+    }
     content.frame = CGRectMake(0, 0, width, std::max(y, CGRectGetHeight(area)));
     UIScrollView* scroll = [self scrollViewIn:area content:content];
     [_panel addSubview:scroll];
+}
+
+- (void)loadGameOptionText {
+    if (_gameOptionText) return;
+    _gameOptionText = [NSMutableDictionary dictionary];
+    gp::MenuScript* menus = _assets.menus;
+    if (!menus) return;
+    for (const char* name : {"MENU_OPT_GAME", "MENU_OPT_VIDEO", "MENU_OPT_AUDIO", "MENU_OPT_CONTROLS", "MENU_OPT_GRAPHICS",
+                             "MENU_OPT_EXT", "MENU_OPTIONS"}) {
+        const gp::MenuDef* menu = menus->menu(name);
+        if (!menu) continue;
+        const gp::MenuItemDef* previous = nullptr;
+        for (const gp::MenuItemDef& item : menu->items) {
+            const gp::MenuItemDef* label = previous;
+            previous = &item;
+            if (item.option.empty() || (item.type != gp::MenuItemType::ChoiceBox && item.type != gp::MenuItemType::Slider)) {
+                continue;
+            }
+            NSString* key = [NSString stringWithFormat:@"%s:%s", item.option_section.c_str(), item.option.c_str()];
+            if (_gameOptionText[key] || !label || label->text[0].empty()) continue;
+            _gameOptionText[key] = @[ ui_string(label->text[0]), ui_string(item.text[0]) ];
+        }
+    }
+}
+
+- (NSArray<NSString*>*)gameOptionText:(const MobileOption&)row {
+    if (!row.from_game) return nil;
+    [self loadGameOptionText];
+    return _gameOptionText[[NSString stringWithFormat:@"%s:%s", row.section, row.key]];
+}
+
+- (NSString*)mobileLabel:(const MobileOption&)row {
+    NSArray<NSString*>* text = [self gameOptionText:row];
+    return text.firstObject.length > 0 ? text.firstObject : [self localText:@(row.label)];
+}
+
+- (NSArray<NSString*>*)mobileChoices:(const MobileOption&)row {
+    NSString* text = [self gameOptionText:row].lastObject;
+    if (text.length == 0 && row.choices && std::strcmp(row.choices, "no|yes") == 0) {
+        [self loadGameOptionText];
+        text = _gameOptionText[@"GAME:subTitles"].lastObject;
+    }
+    if (text.length == 0) text = row.choices ? [self localText:@(row.choices)] : @"";
+    return [text componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"#|"]];
+}
+
+- (NSString*)detectGameLanguage {
+    struct Word {
+        const char* language;
+        NSStringEncoding encoding;
+        NSString* game;
+        NSString* controls;
+    };
+    static const Word words[] = {
+        {"en", NSWindowsCP1252StringEncoding, @"game", @"controls"},
+        {"de", NSWindowsCP1252StringEncoding, @"spiel", @"steuerung"},
+        {"pl", NSWindowsCP1250StringEncoding, @"gra", @"sterowanie"},
+        {"ru", NSWindowsCP1251StringEncoding, @"\u0438\u0433\u0440\u0430", @"\u0443\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435"},
+        {"fr", NSWindowsCP1252StringEncoding, @"jeu", @"contr\u00f4les"},
+        {"es", NSWindowsCP1252StringEncoding, @"juego", @"controles"},
+        {"it", NSWindowsCP1252StringEncoding, @"gioco", @"controlli"},
+        {"cs", NSWindowsCP1250StringEncoding, @"hra", @"ovl\u00e1d\u00e1n\u00ed"},
+    };
+    gp::MenuScript* menus = _assets.menus;
+    const gp::MenuDef* menu = menus ? menus->menu("MENU_OPTIONS") : nullptr;
+    if (!menu) return @"en";
+    for (const gp::MenuItemDef& item : menu->items) {
+        if (item.action[0] != gp::kMenuActionStartMenu || item.text[0].empty()) continue;
+        const std::string& target = item.action_target[0];
+        const bool game = target == "MENU_OPT_GAME";
+        const bool controls = target.rfind("MENU_OPT_CONTROLS", 0) == 0;
+        if (!game && !controls) continue;
+        for (const Word& word : words) {
+            NSString* text = [[NSString alloc] initWithBytes:item.text[0].data()
+                                                      length:item.text[0].size()
+                                                    encoding:word.encoding];
+            NSString* folded = [[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]
+                lowercaseStringWithLocale:nil];
+            if ([folded isEqualToString:game ? word.game : word.controls]) return @(word.language);
+        }
+    }
+    return @"en";
+}
+
+- (NSString*)localText:(NSString*)key {
+    if (!_gameLanguage) _gameLanguage = [self detectGameLanguage];
+    NSBundle* bundle = NSBundle.mainBundle;
+    NSString* path = [NSBundle.mainBundle pathForResource:_gameLanguage ofType:@"lproj"];
+    if (NSBundle* local = path ? [NSBundle bundleWithPath:path] : nil) bundle = local;
+    NSString* text = [bundle localizedStringForKey:key value:key table:@"GameText"];
+    NSStringEncoding encoding = NSWindowsCP1252StringEncoding;
+    if ([_gameLanguage isEqualToString:@"ru"]) encoding = NSWindowsCP1251StringEncoding;
+    if ([_gameLanguage isEqualToString:@"pl"] || [_gameLanguage isEqualToString:@"cs"]) encoding = NSWindowsCP1250StringEncoding;
+    NSData* bytes = [text dataUsingEncoding:encoding allowLossyConversion:YES];
+    if (!bytes) return text;
+    return ui_string(std::string(static_cast<const char*>(bytes.bytes), bytes.length));
+}
+
+- (NSString*)mobileTitle:(const std::string&)menuName fallback:(const char*)fallback {
+    gp::MenuScript* menus = _assets.menus;
+    if (const gp::MenuDef* menu = menus ? menus->menu(menuName) : nullptr) {
+        for (const gp::MenuItemDef& item : menu->items) {
+            if (item.type == gp::MenuItemType::Text && !item.selectable() && item.option.empty() && !item.text[0].empty()) {
+                return ui_string(item.text[0]);
+            }
+        }
+    }
+    return [self localText:@(fallback)];
+}
+
+- (NSString*)mobileEntry:(const MobilePage&)page {
+    if (page.own_text) return [self localText:@(page.entry)];
+    gp::MenuScript* menus = _assets.menus;
+    if (const gp::MenuDef* menu = menus ? menus->menu("MENU_OPTIONS") : nullptr) {
+        for (const gp::MenuItemDef& item : menu->items) {
+            if (item.action[0] == gp::kMenuActionStartMenu && item.action_target[0] == page.menu && !item.text[0].empty()) {
+                return ui_string(item.text[0]);
+            }
+        }
+    }
+    return [self localText:@(page.entry)];
+}
+
+- (BOOL)graphicsEnhanced {
+    return app_graphics_settings().enhanced;
+}
+
+- (float)mobileValue:(const MobileOption&)row {
+    if (row.kind == OptionKind::Item) {
+        NSString* off = [graphics_off_tokens() componentsJoinedByString:@","];
+        const gp::GraphicsSettings all = gp::graphics_from_environment(true, TARGET_OS_MACCATALYST, off.UTF8String);
+        for (const gp::GraphicsItem& item : gp::graphics_items()) {
+            if (std::strcmp(item.key, row.key) == 0) return gp::graphics_item_on(all, item) ? 1 : 0;
+        }
+        return row.fallback;
+    }
+    if (row.kind == OptionKind::Distance) {
+        const float distance = app_graphics_settings().view_distance;
+        id stored = [NSUserDefaults.standardUserDefaults objectForKey:kViewDistanceKey];
+        const float value = stored ? std::clamp([stored floatValue], kViewDistanceMin, kViewDistanceMax)
+                                   : (self.graphicsEnhanced ? distance : kViewDistanceDefault);
+        return (value - kViewDistanceMin) / (kViewDistanceMax - kViewDistanceMin);
+    }
+    if (row.defaults) {
+        id stored = [NSUserDefaults.standardUserDefaults objectForKey:@(row.defaults)];
+        if (stored && std::strcmp(row.defaults, "frame_rate") == 0) {
+            NSArray<NSString*>* choices = [self mobileChoices:row];
+            for (NSUInteger i = 0; i < choices.count; ++i) {
+                if (choices[i].integerValue == [stored integerValue]) return float(i);
+            }
+            return row.fallback;
+        }
+        if (stored) return [stored floatValue];
+    } else if (NSString* stored = game_option(_gameDirectory, row.section, row.key)) {
+        return stored.floatValue;
+    }
+    std::string value;
+    if (row.from_game && _gameDirectory && gp::gothic_ini_value(_gameDirectory.UTF8String, row.section, row.key, value)) {
+        return float(std::atof(value.c_str()));
+    }
+    id<GameUiSource> source = self.source;
+    if (std::strcmp(row.key, "subTitles") == 0 && [source respondsToSelector:@selector(uiGothic1)] && [source uiGothic1]) {
+        return 1;
+    }
+    return row.fallback;
+}
+
+- (void)setMobileValue:(float)value row:(const MobileOption&)row {
+    NSString* key = nil;
+    if (row.kind == OptionKind::Item) {
+        NSMutableArray<NSString*>* tokens = [graphics_off_tokens() mutableCopy];
+        NSString* token = @(row.key);
+        [tokens removeObject:token];
+        if (value == 0) [tokens addObject:token];
+        [NSUserDefaults.standardUserDefaults setObject:[tokens componentsJoinedByString:@","] forKey:kGraphicsOffKey];
+        if (_settingChanged) _settingChanged(kGraphicsOffKey, value);
+        return;
+    }
+    if (row.kind == OptionKind::Distance) {
+        const float distance = kViewDistanceMin + std::clamp(value, 0.0f, 1.0f) * (kViewDistanceMax - kViewDistanceMin);
+        [NSUserDefaults.standardUserDefaults setFloat:distance forKey:kViewDistanceKey];
+        if (_settingChanged) _settingChanged(kViewDistanceKey, distance);
+        return;
+    }
+    if (row.defaults) {
+        key = @(row.defaults);
+        NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+        if (std::strcmp(row.defaults, "frame_rate") == 0) {
+            NSArray<NSString*>* choices = [self mobileChoices:row];
+            if (choices.count == 0) return;
+            const NSInteger index = std::clamp<NSInteger>(NSInteger(std::lround(value)), 0, NSInteger(choices.count) - 1);
+            value = float(choices[NSUInteger(index)].integerValue);
+            [defaults setInteger:NSInteger(value) forKey:key];
+        } else if (std::strcmp(row.defaults, "enhanced_graphics") == 0 || std::strcmp(row.defaults, "enhanced_controls") == 0) {
+            [defaults setBool:value != 0 forKey:key];
+        } else {
+            [defaults setFloat:value forKey:key];
+        }
+    } else {
+        key = [NSString stringWithFormat:@"opt.%s.%s", row.section, row.key];
+        set_game_option(_gameDirectory, row.section, row.key, game_option_number(value));
+    }
+    if (_settingChanged) _settingChanged(key, value);
+}
+
+- (UIImage*)optionText:(NSString*)text width:(CGFloat)width align:(gp::TextAlign)align {
+    const CGFloat height = _assets.fontLarge.height > 0 ? CGFloat(_assets.fontLarge.height) : 32;
+    const CGFloat scale = std::max<CGFloat>(0.4, [self vh:kOptionRowPitch] * 0.62 / height);
+    return [_assets.fontLarge imageForText:text scale:scale width:width align:align];
+}
+
+- (UIButton*)optionButton:(NSString*)text frame:(CGRect)frame action:(SEL)action tag:(NSInteger)tag {
+    UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.frame = frame;
+    button.tag = tag;
+    UIImage* image = [self optionText:text width:CGRectGetWidth(frame) align:gp::TextAlign::Center];
+    UIImageView* label = [self imageViewWith:image color:ui_parchment()];
+    label.frame = CGRectMake(0, std::round((CGRectGetHeight(frame) - image.size.height) * 0.5), CGRectGetWidth(frame),
+                             image.size.height);
+    label.userInteractionEnabled = NO;
+    [button addSubview:label];
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [_panel addSubview:button];
+    return button;
+}
+
+- (void)buildMobileSettings {
+    _graphicsScrollView = nil;
+    if (_settingsReturn == GameUiScreenStartMenu && _assets.startScreen) {
+        UIImageView* back = [[UIImageView alloc] initWithImage:_assets.startScreen];
+        back.contentMode = UIViewContentModeScaleAspectFill;
+        back.clipsToBounds = YES;
+        back.frame = self.bounds;
+        [_overlay insertSubview:back belowSubview:_panel];
+    }
+    const std::string menuName = _settingsStack.empty() ? std::string("MENU_OPTIONS") : _settingsStack.back();
+    const BOOL graphicsPage = menuName == kGraphicsPage;
+    const MobilePage* page = graphicsPage ? nullptr : mobile_page(menuName);
+    NSString* title = graphicsPage                      ? [self localText:@"GRAPHICS MODE"]
+                      : page && page->own_text          ? [self localText:@(page->title)]
+                                                        : [self mobileTitle:menuName fallback:page ? page->title : "SETTINGS"];
+    UIImage* titleImage = [self optionText:title width:[self vw:kOptionTitleWidth] align:gp::TextAlign::Center];
+    UIImageView* titleView = [self imageViewWith:titleImage color:ui_gold()];
+    titleView.frame = CGRectMake([self vx:kOptionTitleX], [self vy:kOptionTitleY], [self vw:kOptionTitleWidth],
+                                 titleImage.size.height);
+    [_panel addSubview:titleView];
+    _mobileRows.clear();
+    if (graphicsPage) {
+        id<GameUiSource> source = self.source;
+        const bool gothic1 = [source respondsToSelector:@selector(uiGothic1)] && [source uiGothic1];
+        _mobileRows = graphics_page_rows(gothic1);
+        const CGFloat top = [self vy:kOptionRowY];
+        const CGFloat bottom = [self vy:kOptionResetY + kOptionRowPitch];
+        UIScrollView* scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, top, CGRectGetWidth(_panel.bounds), bottom - top)];
+        scroll.showsVerticalScrollIndicator = NO;
+        scroll.backgroundColor = UIColor.clearColor;
+        const BOOL enhanced = self.graphicsEnhanced;
+        for (size_t i = 0; i < _mobileRows.size(); ++i) {
+            const BOOL enabled = enhanced || _mobileRows[i].kind == OptionKind::Plain;
+            [self addMobileRow:i y:[self vy:kOptionRowY + int32_t(i) * kOptionRowPitch] - top host:scroll enabled:enabled];
+        }
+        scroll.contentSize = CGSizeMake(CGRectGetWidth(scroll.bounds),
+                                        [self vy:kOptionRowY + int32_t(_mobileRows.size()) * kOptionRowPitch] - top);
+        scroll.contentOffset = CGPointMake(0, std::min(_graphicsScroll, std::max<CGFloat>(0, scroll.contentSize.height -
+                                                                                              CGRectGetHeight(scroll.bounds))));
+        _graphicsScrollView = scroll;
+        [_panel addSubview:scroll];
+        return;
+    }
+    if (!page) {
+        const std::vector<MobilePage>& pages = mobile_pages();
+        for (size_t i = 0; i < pages.size(); ++i) {
+            const CGRect frame = CGRectMake([self vx:kOptionPageX], [self vy:kOptionPageY + int32_t(i) * kOptionRowPitch],
+                                            [self vw:kOptionPageWidth], [self vh:kOptionRowPitch]);
+            [self optionButton:[self mobileEntry:pages[i]] frame:frame action:@selector(openMobilePage:) tag:NSInteger(i)];
+        }
+        return;
+    }
+    _mobileRows = page->rows;
+    for (size_t i = 0; i < _mobileRows.size(); ++i) {
+        [self addMobileRow:i y:[self vy:kOptionRowY + int32_t(i) * kOptionRowPitch] host:_panel enabled:YES];
+    }
+    if (page->reset) {
+        const CGRect frame = CGRectMake([self vx:(gp::kMenuVirtualSize - kOptionResetWidth) / 2], [self vy:kOptionResetY],
+                                        [self vw:kOptionResetWidth], [self vh:kOptionRowPitch]);
+        [self optionButton:[self localText:@"Reset to defaults"] frame:frame action:@selector(resetMobilePage:) tag:0];
+    }
+}
+
+- (void)addMobileRow:(size_t)index y:(CGFloat)y host:(UIView*)host enabled:(BOOL)enabled {
+    const MobileOption& row = _mobileRows[index];
+    UIView* line = [[UIView alloc] initWithFrame:CGRectMake(0, y, CGRectGetWidth(host.bounds), [self vh:kOptionRowPitch])];
+    line.alpha = enabled ? 1.0 : kOptionDisabledAlpha;
+    line.userInteractionEnabled = enabled;
+    [host addSubview:line];
+    UIImage* labelImage = [self optionText:[self mobileLabel:row] width:[self vw:kOptionLabelWidth] align:gp::TextAlign::Left];
+    UIImageView* label = [self imageViewWith:labelImage color:ui_parchment()];
+    label.frame = CGRectMake([self vx:kOptionLabelX], std::round(([self vh:kOptionRowPitch] - labelImage.size.height) * 0.5),
+                             [self vw:kOptionLabelWidth], labelImage.size.height);
+    [line addSubview:label];
+    const CGFloat top = [self vh:kOptionControlInset];
+    const CGFloat height = [self vh:kOptionControlHeight];
+    if (row.slider) {
+        GameUiOptionSlider* slider =
+            [[GameUiOptionSlider alloc] initWithFrame:CGRectMake([self vx:kOptionSliderX], top, [self vw:kOptionSliderWidth], height)
+                                                track:_assets.optionTrack
+                                                 fill:_assets.optionFill
+                                                 knob:_assets.optionKnob];
+        slider.value = [self mobileValue:row];
+        slider.tag = NSInteger(index);
+        [slider addTarget:self action:@selector(slideMobileOption:) forControlEvents:UIControlEventValueChanged];
+        [line addSubview:slider];
+        return;
+    }
+    [self addMobileChoice:row index:NSInteger(index) top:top height:height host:line];
+}
+
+- (void)addMobileChoice:(const MobileOption&)row
+                  index:(NSInteger)index
+                    top:(CGFloat)top
+                 height:(CGFloat)height
+                   host:(UIView*)host {
+    const BOOL link = row.kind == OptionKind::Link;
+    NSArray<NSString*>* choices = [self mobileChoices:row];
+    const NSInteger count = std::max<NSInteger>(1, NSInteger(choices.count));
+    const NSInteger chosen = std::clamp<NSInteger>(NSInteger(std::lround([self mobileValue:row])), 0, count - 1);
+    const CGRect box = CGRectMake([self vx:kOptionChoiceX], top, [self vw:kOptionChoiceWidth], height);
+    UIButton* boxButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    boxButton.frame = box;
+    boxButton.tag = index;
+    if (_assets.optionBox) {
+        [boxButton setBackgroundImage:_assets.optionBox forState:UIControlStateNormal];
+    } else {
+        boxButton.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.75];
+    }
+    NSString* value = choices.count > 0 ? choices[NSUInteger(chosen)] : @"";
+    const CGFloat fontHeight = _assets.fontSmall.height > 0 ? CGFloat(_assets.fontSmall.height) : 18;
+    UIImage* valueImage = [_assets.fontSmall imageForText:value
+                                                    scale:std::max<CGFloat>(0.3, height * 0.42 / fontHeight)
+                                                    width:CGRectGetWidth(box)
+                                                    align:gp::TextAlign::Center];
+    UIImageView* valueView = [self imageViewWith:valueImage color:ui_parchment()];
+    valueView.frame = CGRectMake(0, std::round((height - valueImage.size.height) * 0.5), CGRectGetWidth(box), valueImage.size.height);
+    valueView.userInteractionEnabled = NO;
+    [boxButton addSubview:valueView];
+    [boxButton addTarget:self action:link ? @selector(openMobileLink:) : @selector(nextMobileChoice:)
+        forControlEvents:UIControlEventTouchUpInside];
+    [host addSubview:boxButton];
+    const CGFloat gap = [self vw:kOptionArrowGap];
+    UIImage* left = _assets.optionArrow;
+    UIImage* right = left ? [UIImage imageWithCGImage:left.CGImage scale:left.scale orientation:UIImageOrientationUpMirrored] : nil;
+    for (int side = link ? 1 : 0; side < 2; ++side) {
+        UIButton* arrow = [UIButton buttonWithType:UIButtonTypeCustom];
+        arrow.frame = side == 0 ? CGRectMake(CGRectGetMinX(box) - gap - height, top, height, height)
+                                : CGRectMake(CGRectGetMaxX(box) + gap, top, height, height);
+        arrow.tag = index;
+        if (UIImage* image = side == 0 ? left : right) [arrow setImage:image forState:UIControlStateNormal];
+        arrow.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        arrow.contentHorizontalAlignment = UIControlContentHorizontalAlignmentFill;
+        arrow.contentVerticalAlignment = UIControlContentVerticalAlignmentFill;
+        [arrow addTarget:self
+                      action:link ? @selector(openMobileLink:) : side == 0 ? @selector(previousMobileChoice:) : @selector(nextMobileChoice:)
+            forControlEvents:UIControlEventTouchUpInside];
+        [host addSubview:arrow];
+    }
+}
+
+- (void)openMobilePage:(UIButton*)sender {
+    const std::vector<MobilePage>& pages = mobile_pages();
+    if (sender.tag < 0 || size_t(sender.tag) >= pages.size()) return;
+    _settingsStack.push_back(pages[size_t(sender.tag)].menu);
+    [self rebuildScreen];
+}
+
+- (void)openMobileLink:(UIButton*)sender {
+    _graphicsScroll = 0;
+    _settingsStack.push_back(kGraphicsPage);
+    [self rebuildScreen];
+}
+
+- (void)slideMobileOption:(GameUiOptionSlider*)sender {
+    if (sender.tag < 0 || size_t(sender.tag) >= _mobileRows.size()) return;
+    [self setMobileValue:sender.value row:_mobileRows[size_t(sender.tag)]];
+}
+
+- (void)stepMobileChoice:(NSInteger)index by:(NSInteger)step {
+    if (index < 0 || size_t(index) >= _mobileRows.size()) return;
+    const MobileOption row = _mobileRows[size_t(index)];
+    const NSInteger count = std::max<NSInteger>(1, NSInteger([self mobileChoices:row].count));
+    const NSInteger current = std::clamp<NSInteger>(NSInteger(std::lround([self mobileValue:row])), 0, count - 1);
+    [self setMobileValue:float((current + step + count) % count) row:row];
+    if (_graphicsScrollView) _graphicsScroll = _graphicsScrollView.contentOffset.y;
+    [self rebuildScreen];
+}
+
+- (void)previousMobileChoice:(UIButton*)sender {
+    [self stepMobileChoice:sender.tag by:-1];
+}
+
+- (void)nextMobileChoice:(UIButton*)sender {
+    [self stepMobileChoice:sender.tag by:1];
+}
+
+- (void)resetMobilePage:(UIButton*)sender {
+    __weak GameUiView* weakSelf = self;
+    [self confirmWithHeadline:[self localText:@"Reset to defaults?"]
+                       detail:@""
+                          yes:^{
+                              GameUiView* strongSelf = weakSelf;
+                              if (!strongSelf) return;
+                              const std::vector<MobileOption> rows = strongSelf->_mobileRows;
+                              for (const MobileOption& row : rows) [strongSelf setMobileValue:row.fallback row:row];
+                              [strongSelf rebuildScreen];
+                          }];
 }
 
 - (void)slideSetting:(GameUiAmountSlider*)sender {
@@ -5402,14 +6182,23 @@ static NSInteger highlighted_choice(UIView* view) {
         }
     }
 
-    const size_t count = std::max<size_t>(_menu.entries.size(), 1);
+#if TARGET_OS_MACCATALYST
+    std::vector<NSInteger> slots;
+    for (size_t i = 0; i < _menu.entries.size(); ++i) slots.push_back(NSInteger(i));
+    const size_t count = std::max<size_t>(slots.size(), 1);
     const int32_t pitch = std::min<int32_t>(kMenuEntryHeight, (kMenuEntryBottom - kMenuEntryY) / int32_t(count));
+#else
+    const std::vector<NSInteger> slots = [self menuSlots];
+    const int32_t pitch = kMenuEntryHeight;
+#endif
     const CGFloat height = CGFloat(_assets.fontLarge.height > 0 ? _assets.fontLarge.height : 32);
     const CGFloat scale = std::max<CGFloat>(0.4, [self vh:pitch] * 0.62 / height);
     const CGFloat itemWidth = [self vw:kMenuEntryWidth];
     const CGFloat itemHeight = [self vh:pitch];
-    for (size_t i = 0; i < _menu.entries.size(); ++i) {
-        const gp::UiMenuEntry& entry = _menu.entries[i];
+    for (size_t i = 0; i < slots.size(); ++i) {
+        if (slots[i] < 0 && slots[i] != kMenuExtTag) continue;
+        const gp::UiMenuEntry ext{.label = "Main Menu", .enabled = true};
+        const gp::UiMenuEntry& entry = slots[i] == kMenuExtTag ? ext : _menu.entries[size_t(slots[i])];
         BOOL enabled = entry.enabled;
         if (entry.target == "MENU_SAVEGAME_SAVE") {
             id<GameUiSource> source = self.source;
@@ -5419,7 +6208,7 @@ static NSInteger highlighted_choice(UIView* view) {
         UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.frame = CGRectMake([self vx:kMenuEntryX], [self vy:kMenuEntryY + int32_t(i) * pitch], itemWidth,
                                   itemHeight);
-        button.tag = NSInteger(i);
+        button.tag = slots[i];
         UIImage* image = [_assets.fontLarge imageForText:ui_string(entry.label)
                                                    scale:scale
                                                    width:itemWidth
@@ -5432,6 +6221,9 @@ static NSInteger highlighted_choice(UIView* view) {
         [button addTarget:self action:@selector(selectMenuEntry:) forControlEvents:UIControlEventTouchUpInside];
         [_panel addSubview:button];
     }
+#if !TARGET_OS_MACCATALYST
+    if (_menuExt) return;
+#endif
     for (NSInteger quick = 0; quick < 2; ++quick) {
         UIButton* button = [self wideButton:quick == 0 ? @"Quickload" : @"Quicksave" width:[self vw:kMenuQuickWidth]];
         const int32_t x = quick == 0 ? kMenuQuickX : 8192 - kMenuQuickX - kMenuQuickWidth;
@@ -5440,6 +6232,26 @@ static NSInteger highlighted_choice(UIView* view) {
         [button addTarget:self action:@selector(selectQuick:) forControlEvents:UIControlEventTouchUpInside];
         [_panel addSubview:button];
     }
+}
+
+- (std::vector<NSInteger>)menuSlots {
+    auto find = [&](std::initializer_list<const char*> targets) -> NSInteger {
+        for (size_t i = 0; i < _menu.entries.size(); ++i) {
+            for (const char* target : targets) {
+                if (_menu.entries[i].target == target) return NSInteger(i);
+            }
+        }
+        return -1;
+    };
+    if (!_menuExt) return {kMenuExtTag, find({"MENU_OPTIONS"}), find({"LEAVE_GAME", "MENU_LEAVE_GAME"})};
+    std::vector<NSInteger> scripted;
+    for (size_t i = 0; i < _menu.entries.size(); ++i) {
+        if (_menu.entries[i].execute > 0 && _menu.entries[i].action == gp::kMenuActionNone) scripted.push_back(NSInteger(i));
+    }
+    NSInteger credits = find({"MENU_CREDITS"});
+    if (credits < 0 && scripted.size() > 1) credits = scripted[1];
+    return {find({"MENU_SAVEGAME_SAVE"}), find({"MENU_SAVEGAME_LOAD"}), find({"NEW_GAME"}),
+            scripted.empty() ? -1 : scripted[0], credits};
 }
 
 - (void)buildStartMenu {
@@ -5732,7 +6544,12 @@ static NSInteger highlighted_choice(UIView* view) {
 }
 
 - (void)selectMenuEntry:(UIButton*)sender {
-    if (size_t(sender.tag) >= _menu.entries.size()) return;
+    if (sender.tag == kMenuExtTag) {
+        _menuExt = YES;
+        [self rebuildScreen];
+        return;
+    }
+    if (sender.tag < 0 || size_t(sender.tag) >= _menu.entries.size()) return;
     const gp::UiMenuEntry entry = _menu.entries[size_t(sender.tag)];
     if (entry.target == "MENU_SAVEGAME_LOAD" || entry.target == "MENU_SAVEGAME_SAVE") {
         _loadReturn = _screen;
@@ -7070,7 +7887,7 @@ static const char* mac_category_name(gp::UiItemCategory category) {
         case GameUiScreenInventory:
             if (pick.spell && !pick.equipped && [source respondsToSelector:@selector(uiEquipSpell:slot:)]) {
                 const std::vector<gp::UiItem>& spells = _state.inventory.spells;
-                for (size_t i = 0; i < spells.size(); ++i) {
+                for (size_t i = 0; i < std::min(spells.size(), kMacSpellKeys); ++i) {
                     if (spells[i].item >= 0) continue;
                     [source uiEquipSpell:pick.item slot:NSInteger(i)];
                     [self refresh];
@@ -7895,6 +8712,7 @@ static const char* mac_category_name(gp::UiItemCategory category) {
     UIView* _progressClip;
     UIImageView* _progressFill;
     CGRect _window;
+    CGRect _pictureWindow;
     CGFloat _aspect;
     float _progress;
     BOOL _saving;
@@ -7909,7 +8727,14 @@ static const char* mac_category_name(gp::UiItemCategory category) {
     GameUiLoadingView* view = [[GameUiLoadingView alloc] initWithFrame:host.bounds];
     view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     view.backgroundColor = UIColor.blackColor;
-    [view setUpLayers:ui_asset(@"frame-loading", 1)];
+    UIImage* frame = ui_asset(@"frame-loading", 1);
+    [view setUpLayers:frame];
+#if !TARGET_OS_MACCATALYST
+    if (frame) {
+        view->_pictureWindow = clear_window(frame);
+        view->_picture.backgroundColor = UIColor.blackColor;
+    }
+#endif
     view->_backdrop.image = fallback;
     view->_gameDirectory = [gameDirectory copy];
     view->_kmlib = game_has_kmlib(gameDirectory);
@@ -7920,16 +8745,31 @@ static const char* mac_category_name(gp::UiItemCategory category) {
     return view;
 }
 
-+ (instancetype)installSavingInView:(UIView*)host gameDirectory:(NSString*)gameDirectory {
++ (instancetype)installSavingInView:(UIView*)host gameDirectory:(NSString*)gameDirectory world:(NSString*)world {
     GameUiLoadingView* view = [[GameUiLoadingView alloc] initWithFrame:host.bounds];
     view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     view.backgroundColor = UIColor.clearColor;
     view->_saving = YES;
     view->_gameDirectory = [gameDirectory copy];
     view->_kmlib = game_has_kmlib(gameDirectory);
-    [view setUpLayers:ui_asset(@"frame-saving", 1)];
+    UIImage* frame = ui_asset(@"frame-saving", 1);
+    [view setUpLayers:frame];
+#if !TARGET_OS_MACCATALYST
+    if (frame) {
+        view->_pictureWindow = clear_window(frame);
+        view->_picture.backgroundColor = UIColor.blackColor;
+        view->_picture.contentMode = UIViewContentModeScaleAspectFill;
+    }
+#endif
     [host addSubview:view];
+#if TARGET_OS_MACCATALYST
     [view loadFrom:gameDirectory pictures:{"SAVING.TGA"} backdrop:""];
+#else
+    std::vector<std::string> pictures = frame ? gp::ui_loading_images(world.length > 0 ? world.UTF8String : "")
+                                              : std::vector<std::string>{};
+    pictures.push_back("SAVING.TGA");
+    [view loadFrom:gameDirectory pictures:pictures backdrop:""];
+#endif
     return view;
 }
 
@@ -7938,6 +8778,7 @@ static const char* mac_category_name(gp::UiItemCategory category) {
     _backdrop.contentMode = UIViewContentModeScaleAspectFill;
     _backdrop.clipsToBounds = YES;
     [self addSubview:_backdrop];
+    _pictureWindow = CGRectMake(0, 0, 1, 1);
     _picture = [[UIImageView alloc] initWithFrame:CGRectZero];
     _picture.contentMode = UIViewContentModeScaleToFill;
     _picture.clipsToBounds = YES;
@@ -8076,7 +8917,10 @@ static const char* mac_category_name(gp::UiItemCategory category) {
     }
     const CGRect picture = CGRectMake(std::round(CGRectGetMidX(bounds) - width * 0.5),
                                       std::round(CGRectGetMidY(bounds) - height * 0.5), std::round(width), std::round(height));
-    _picture.frame = picture;
+    _picture.frame = CGRectMake(std::round(CGRectGetMinX(picture) + width * CGRectGetMinX(_pictureWindow)),
+                                std::round(CGRectGetMinY(picture) + height * CGRectGetMinY(_pictureWindow)),
+                                std::round(width * CGRectGetWidth(_pictureWindow)),
+                                std::round(height * CGRectGetHeight(_pictureWindow)));
     _frame.frame = picture;
     const CGSize logo = _logo.image.size;
     if (logo.width > 0 && logo.height > 0) {

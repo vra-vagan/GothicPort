@@ -314,6 +314,10 @@ std::vector<uint16_t> parse_codes(const std::string& text) {
     return fallback;
 }
 
+- (void)reloadOptions {
+    [self loadBindings];
+}
+
 - (void)loadBindings {
     _codes.clear();
     for (size_t i = 0; i < kBindings.size(); ++i) {

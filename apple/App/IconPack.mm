@@ -14,7 +14,12 @@ NSString* gp_ui_assets_directory(void) {
 }
 
 static NSString* own_art_file(NSString* name) {
+#if TARGET_OS_MACCATALYST
+    (void)name;
+    return nil;
+#else
     return name.length ? [NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"UiArt"] : nil;
+#endif
 }
 
 static NSString* borrowed_art_file(NSString* name) {
