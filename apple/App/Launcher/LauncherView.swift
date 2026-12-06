@@ -1,64 +1,15 @@
 import SwiftUI
 
-enum LauncherTab: Hashable {
-    case games
-    case mods
-    case settings
-}
-
 struct LauncherView: View {
     let library: GameLibrary
-    @State private var tab: LauncherTab = .games
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        tabs()
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                FloatingTabBar(tab: $tab)
+        GamesView(library: library)
+            .environment(library)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { library.refresh() }
             }
-        .environment(library)
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { library.refresh() }
-        }
-    }
-
-    private func tabs() -> some View {
-        TabView(selection: $tab) {
-            Tab("Games", systemImage: "square.grid.2x2", value: LauncherTab.games) {
-                GamesView(library: library)
-                    .toolbar(.hidden, for: .tabBar)
-            }
-            Tab("Mods", systemImage: "puzzlepiece.extension", value: LauncherTab.mods) {
-                ModsView()
-                    .toolbar(.hidden, for: .tabBar)
-            }
-            Tab("Settings", systemImage: "gearshape", value: LauncherTab.settings) {
-                SettingsView()
-                    .toolbar(.hidden, for: .tabBar)
-            }
-        }
-    }
-}
-
-struct ModsView: View {
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 0) {
-                PageHeader(title: "Mods")
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                ContentUnavailableView {
-                    Label("Mods are coming", systemImage: "puzzlepiece.extension")
-                } description: {
-                    Text("Here you will download, enable and remove mods for each game.")
-                }
-                .macCentered()
-            }
-            .macPage()
-            .launcherPage()
-            .navigationTitle("Mods")
-            .toolbar(.hidden, for: .navigationBar)
-        }
     }
 }
 

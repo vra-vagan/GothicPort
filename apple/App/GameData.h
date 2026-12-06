@@ -14,7 +14,7 @@ typedef NS_ENUM(NSInteger, GameDataCheck) {
 
 + (GameDataCheck)checkGameAt:(NSString*)directory world:(nullable NSString*)world addon:(BOOL)addon;
 + (nullable UIImage*)startScreenOfGameAt:(NSString*)directory pixels:(NSInteger)pixels;
-+ (NSArray<NSString*>*)unusedArchivesOfGameAt:(NSString*)directory;
++ (NSArray<NSString*>*)unusedArchivesOfGameAt:(NSString*)directory excluding:(NSArray<NSString*>*)names;
 
 @end
 

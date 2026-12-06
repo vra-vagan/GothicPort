@@ -75,6 +75,15 @@ bool Vfs::mount_archive(const std::string& path, std::string* error) {
     return true;
 }
 
+size_t Vfs::mount_archives(const std::vector<std::string>& paths) {
+    size_t mounted = 0;
+    for (const std::string& path : paths) {
+        if (add_archive(path, nullptr)) ++mounted;
+    }
+    rebuild_index();
+    return mounted;
+}
+
 bool Vfs::add_archive(const std::string& path, std::string* error) {
     auto archive = VdfArchive::open(path, error);
     if (!archive) {

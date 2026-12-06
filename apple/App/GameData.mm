@@ -16,9 +16,22 @@
     return GameDataCheckComplete;
 }
 
-+ (NSArray<NSString*>*)unusedArchivesOfGameAt:(NSString*)directory {
++ (NSArray<NSString*>*)unusedArchivesOfGameAt:(NSString*)directory excluding:(NSArray<NSString*>*)names {
+    const auto data = gp::find_child_ci(directory.UTF8String, "Data");
+    if (!data) return @[];
+    NSMutableSet<NSString*>* skipped = [NSMutableSet set];
+    for (NSString* name in names) [skipped addObject:name.uppercaseString];
+    NSArray<NSString*>* entries = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:@(data->c_str()) error:nil]
+        sortedArrayUsingSelector:@selector(compare:)];
+    std::vector<std::string> archives;
+    for (NSString* entry in entries) {
+        NSString* extension = entry.pathExtension.uppercaseString;
+        if (![extension isEqualToString:@"VDF"] && ![extension isEqualToString:@"MOD"]) continue;
+        if ([skipped containsObject:entry.uppercaseString]) continue;
+        archives.push_back([@(data->c_str()) stringByAppendingPathComponent:entry].UTF8String);
+    }
     gp::Vfs vfs;
-    if (vfs.mount_game(directory.UTF8String) == 0) return @[];
+    if (vfs.mount_archives(archives) == 0) return @[];
     NSMutableArray<NSString*>* paths = [NSMutableArray array];
     for (const std::string& path : vfs.unused_archives()) {
         NSString* text = [NSString stringWithUTF8String:path.c_str()];

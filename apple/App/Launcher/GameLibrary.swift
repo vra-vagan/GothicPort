@@ -42,6 +42,7 @@ final class GameEntry: Identifiable {
     var name: String
     var startScreen: UIImage?
     var progress: Double?
+    var activity: String?
 
     nonisolated var id: GameKind { kind }
 
@@ -49,6 +50,14 @@ final class GameEntry: Identifiable {
         self.kind = kind
         name = kind.defaultName
     }
+}
+
+struct VoiceChoice: Identifiable {
+    let kind: GameKind
+    let picked: URL
+    let sets: [String: Set<String>]
+    var id: String { kind.folderName }
+    var languages: [String] { sets.keys.sorted() }
 }
 
 private struct GameInfo: Codable {
@@ -63,6 +72,7 @@ final class GameLibrary {
     let games: [GameEntry] = GameKind.allCases.map { GameEntry(kind: $0) }
     var problem: LauncherProblem?
     var archiveToRemove: URL?
+    var voiceChoice: VoiceChoice?
     @ObservationIgnored var launch: ((GameEntry) -> Void)?
     @ObservationIgnored private var anchors: [GameKind: WeakView] = [:]
     @ObservationIgnored private var jobs: [GameKind: ImportJob] = [:]
@@ -74,10 +84,6 @@ final class GameLibrary {
     init() {
         try? FileManager.default.removeItem(at: Self.staging)
         refresh()
-        let installed = games.filter(\.installed).map { folder($0.kind) }
-        DispatchQueue.global(qos: .utility).async {
-            for root in installed { GameImporter.removeUnusedArchives(root) }
-        }
     }
 
     nonisolated static var staging: URL { documents.appendingPathComponent(".importing", isDirectory: true) }
@@ -131,6 +137,7 @@ final class GameLibrary {
         }
         converting.insert(kind)
         game.progress = 0
+        game.activity = String(localized: "Converting videos…")
         UIApplication.shared.isIdleTimerDisabled = true
         GameVideoPrepare.prepareGame(at: path, progress: { finished, total in
             if total > 0, game.progress != nil { game.progress = Double(finished) / Double(total) }
@@ -138,6 +145,7 @@ final class GameLibrary {
             MainActor.assumeIsolated {
                 self.converting.remove(kind)
                 game.progress = nil
+                game.activity = nil
                 if self.jobs.isEmpty { UIApplication.shared.isIdleTimerDisabled = false }
                 self.launch?(game)
             }
@@ -251,14 +259,43 @@ final class GameLibrary {
         let check = GameData.checkGame(at: staging.path, world: kind.world(in: staging), addon: kind.needsAddon)
         guard check == .complete else { return .incomplete(check) }
         try GameImporter.merge(staging, into: destination)
-        GameImporter.removeUnusedArchives(destination)
         for name in ["Data", "_work"] {
             if let url = GameImporter.child(of: destination, named: name) { GameImporter.excludeFromBackup(url) }
         }
         return nil
     }
 
-    func importGame(_ kind: GameKind, from picked: URL) {
+    func chooseVoice(_ kind: GameKind, from picked: URL) {
+        let game = entry(kind)
+        guard game.progress == nil, !game.installed else { return }
+        let isZip = picked.pathExtension.lowercased() == "zip"
+            || ((try? picked.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.conforms(to: .zip) ?? false)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let access = picked.startAccessingSecurityScopedResource()
+            var sets: [String: Set<String>] = [:]
+            var coordination: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: picked, options: [.withoutChanges], error: &coordination) { url in
+                sets = isZip ? GameImporter.voiceSets(ofZip: url) : GameImporter.voiceSets(ofFolder: url)
+            }
+            if access { picked.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async {
+                if sets.isEmpty {
+                    self.importGame(kind, from: picked, excluded: [])
+                } else {
+                    self.voiceChoice = VoiceChoice(kind: kind, picked: picked, sets: sets)
+                }
+            }
+        }
+    }
+
+    func importGame(_ kind: GameKind, from picked: URL, voice: String) {
+        guard let choice = voiceChoice, choice.kind == kind else { return }
+        voiceChoice = nil
+        let excluded = choice.sets.filter { $0.key != voice }.values.reduce(Set<String>()) { $0.union($1) }
+        importGame(kind, from: picked, excluded: excluded)
+    }
+
+    func importGame(_ kind: GameKind, from picked: URL, excluded: Set<String>) {
         let game = entry(kind)
         guard game.progress == nil, !game.installed else { return }
         let access = picked.startAccessingSecurityScopedResource()
@@ -270,6 +307,7 @@ final class GameLibrary {
         let job = ImportJob()
         jobs[kind] = job
         game.progress = 0
+        game.activity = String(localized: "Importing…")
         UIApplication.shared.isIdleTimerDisabled = true
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "GameImport") {
@@ -288,6 +326,7 @@ final class GameLibrary {
                 }
                 let done = {
                     game.progress = nil
+                    game.activity = nil
                     if self.jobs.isEmpty { UIApplication.shared.isIdleTimerDisabled = false }
                     self.refresh()
                 }
@@ -297,6 +336,7 @@ final class GameLibrary {
                 }
                 if let archive { self.archiveToRemove = archive }
                 game.progress = 0
+                game.activity = String(localized: "Converting videos…")
                 self.converting.insert(kind)
                 GameVideoPrepare.prepareGame(at: destination.path, progress: { finished, total in
                     if total > 0, game.progress != nil { game.progress = Double(finished) / Double(total) }
@@ -320,19 +360,20 @@ final class GameLibrary {
                 var result: (LauncherProblem?, URL?) = (nil, nil)
                 NSFileCoordinator().coordinate(readingItemAt: picked, options: [.withoutChanges], error: &coordination) { url in
                     result = Self.importArchive(kind, from: url, staging: staging, destination: destination, job: job,
-                                                progress: report)
+                                                excluded: excluded, progress: report)
                 }
                 if let coordination { return finish(.failed(coordination.localizedDescription), nil) }
                 let inside = picked.resolvingSymlinksInPath().path.hasPrefix(documents + "/")
                 return finish(result.0, result.0 == nil && result.1 != nil && inside ? picked : nil)
             }
             finish(Self.importFolder(kind, from: picked, staging: staging, destination: destination, documents: documents,
-                                     job: job, progress: report), nil)
+                                     job: job, excluded: excluded, progress: report), nil)
         }
     }
 
     private nonisolated static func importArchive(_ kind: GameKind, from url: URL, staging: URL, destination: URL,
-                                                  job: ImportJob, progress: @escaping (Double) -> Void)
+                                                  job: ImportJob, excluded: Set<String>,
+                                                  progress: @escaping (Double) -> Void)
         -> (LauncherProblem?, URL?) {
         let zip: GameZip
         do {
@@ -342,12 +383,16 @@ final class GameLibrary {
         }
         guard let plan = GameImporter.zipPlan(zip) else { return (.notAGameArchive, nil) }
         if let problem = problem(for: plan.detected, kind: kind) { return (problem, nil) }
-        let needed = plan.files.reduce(Int64(0)) { $0 + $1.size }
+        let files = plan.files.filter { file in
+            let upper = GameImporter.asciiUpper(file.destination)
+            return !(upper.hasPrefix("DATA/") && excluded.contains(String(upper.dropFirst(5))))
+        }
+        let needed = files.reduce(Int64(0)) { $0 + $1.size }
         guard hasSpace(for: needed) else { return (.noSpace(needed: needed), nil) }
         let manager = FileManager.default
         try? manager.removeItem(at: staging)
         do {
-            try GameImporter.extract(zip, plan.files, to: staging, job: job, progress: progress)
+            try GameImporter.extract(zip, files, to: staging, job: job, progress: progress)
             if let problem = try install(kind, staging: staging, into: destination) {
                 try? manager.removeItem(at: staging)
                 return (problem, nil)
@@ -363,13 +408,13 @@ final class GameLibrary {
     }
 
     private nonisolated static func importFolder(_ kind: GameKind, from picked: URL, staging: URL, destination: URL,
-                                                 documents: String, job: ImportJob,
+                                                 documents: String, job: ImportJob, excluded: Set<String>,
                                                  progress: @escaping (Double) -> Void) -> LauncherProblem? {
         let manager = FileManager.default
         guard let root = GameImporter.root(of: picked) else { return .notAGame }
         if let problem = problem(for: GameImporter.detect(root), kind: kind) { return problem }
         let move = root.resolvingSymlinksInPath().path.hasPrefix(documents + "/")
-        let files = GameImporter.plan(root, skipUnused: !move)
+        let files = GameImporter.plan(root, excluded: excluded)
         let volume = { (url: URL) in
             (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
         }

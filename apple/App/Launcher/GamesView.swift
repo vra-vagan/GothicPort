@@ -9,12 +9,28 @@ struct GamesView: View {
     @State private var settings: GameKind?
     @State private var deleting: GameKind?
     @State private var stopping: GameKind?
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    PageHeader(title: "Games")
+                    HStack(alignment: .center) {
+                        PageHeader(title: "Games")
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .symbolVariant(.fill)
+                                .font(.system(size: 17))
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .barBackground(in: Circle())
+                        .accessibilityLabel(Text("Settings"))
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: GameIconView.cell, maximum: GameIconView.cell),
                                                  spacing: 20, alignment: .top)],
                               alignment: .leading, spacing: 20) {
@@ -36,9 +52,12 @@ struct GamesView: View {
             .navigationTitle("Games")
             .toolbar(.hidden, for: .navigationBar)
         }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: pickerTypes) { result in
             if case .success(let url) = result, let kind = picking {
-                library.importGame(kind, from: url)
+                library.chooseVoice(kind, from: url)
             }
             picking = nil
         }
@@ -63,6 +82,17 @@ struct GamesView: View {
                  ? LocalizedStringKey("The game files will be removed from this device. Kept saves stay in the game folder in Files.")
                  : LocalizedStringKey("The game files will be removed from this device."))
         }
+        .confirmationDialog("Voice language", isPresented: voiceShown, titleVisibility: .visible,
+                            presenting: library.voiceChoice) { choice in
+            ForEach(choice.languages, id: \.self) { language in
+                Button(Locale.current.localizedString(forLanguageCode: language)?.capitalized ?? language) {
+                    library.importGame(choice.kind, from: choice.picked, voice: language)
+                }
+            }
+            Button("Cancel", role: .cancel) { library.voiceChoice = nil }
+        } message: { _ in
+            Text("The game has several voice sets. Only the chosen one is imported.")
+        }
         .confirmationDialog("Stop importing?", isPresented: stopShown, titleVisibility: .visible, presenting: stopping) { kind in
             Button("Stop", role: .destructive) { library.cancelImport(kind) }
             Button("Continue", role: .cancel) {}
@@ -80,6 +110,10 @@ struct GamesView: View {
         picking = kind
         pickerTypes = source == .folder ? [.folder] : [.zip]
         showPicker = true
+    }
+
+    private var voiceShown: Binding<Bool> {
+        Binding(get: { library.voiceChoice != nil }, set: { if !$0 { library.voiceChoice = nil } })
     }
 
     private var archiveShown: Binding<Bool> {
@@ -186,7 +220,7 @@ struct GameIconView: View {
                                       onFolder: { onAdd(.folder) }, onZip: { onAdd(.zip) })
                     }
             }
-            Text(game.name)
+            Text(game.activity ?? game.name)
                 .font(.caption)
                 .foregroundStyle(game.installed ? .primary : .secondary)
                 .lineLimit(3)

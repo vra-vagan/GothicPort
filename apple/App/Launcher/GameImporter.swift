@@ -175,25 +175,56 @@ enum GameImporter {
         progress(1)
     }
 
-    static func unusedArchives(_ root: URL) -> Set<String> {
-        Set(GameData.unusedArchivesOfGame(at: root.path).map { asciiUpper(URL(fileURLWithPath: $0).lastPathComponent) })
+    static func unusedArchives(_ root: URL, excluded: Set<String>) -> Set<String> {
+        Set(GameData.unusedArchivesOfGame(at: root.path, excluding: Array(excluded))
+            .map { asciiUpper(URL(fileURLWithPath: $0).lastPathComponent) })
     }
 
-    static func removeUnusedArchives(_ root: URL) {
-        guard let data = child(of: root, named: "Data") else { return }
-        let unused = unusedArchives(root)
-        for entry in entries(of: data) where unused.contains(asciiUpper(entry.name)) && !isDirectory(entry.url) {
-            try? FileManager.default.removeItem(at: entry.url)
+    static let voiceCodes: [(suffix: String, language: String)] = [
+        ("ENG", "en"), ("PL", "pl"), ("RU", "ru"), ("EN", "en"), ("DE", "de"), ("CZ", "cs"), ("CS", "cs"),
+        ("FR", "fr"), ("IT", "it"), ("ES", "es"),
+    ]
+
+    static func voiceSets(_ dataNames: [String]) -> [String: Set<String>] {
+        var sets: [String: Set<String>] = [:]
+        for name in dataNames {
+            let upper = asciiUpper(name)
+            guard upper.hasSuffix(".MOD") || upper.hasSuffix(".VDF") else { continue }
+            let stem = String(upper.dropLast(4))
+            guard stem.contains("SPEECH") else { continue }
+            for code in voiceCodes where stem.hasSuffix(code.suffix) {
+                let before = stem.dropLast(code.suffix.count)
+                guard let last = before.last, last.isNumber || last == "_" || before.hasSuffix("SPEECH") else { continue }
+                sets[code.language, default: []].insert(upper)
+                break
+            }
         }
+        return sets.count > 1 ? sets : [:]
     }
 
-    static func plan(_ root: URL, skipUnused: Bool) -> [ImportFile] {
+    static func voiceSets(ofFolder picked: URL) -> [String: Set<String>] {
+        guard let root = root(of: picked), let data = child(of: root, named: "Data") else { return [:] }
+        return voiceSets(entries(of: data).filter { !isDirectory($0.url) }.map(\.name))
+    }
+
+    static func voiceSets(ofZip url: URL) -> [String: Set<String>] {
+        guard let zip = try? GameZip(path: url.path), let plan = zipPlan(zip) else { return [:] }
+        let names = plan.files.compactMap { file -> String? in
+            let upper = asciiUpper(file.destination)
+            guard upper.hasPrefix("DATA/") else { return nil }
+            let rest = String(file.destination.dropFirst(5))
+            return rest.contains("/") ? nil : rest
+        }
+        return voiceSets(names)
+    }
+
+    static func plan(_ root: URL, excluded: Set<String>) -> [ImportFile] {
         var files: [ImportFile] = []
         if let data = child(of: root, named: "Data") {
-            let unused = skipUnused ? unusedArchives(root) : []
+            let skipped = unusedArchives(root, excluded: excluded).union(excluded)
             files += tree(data, prefix: "Data").filter { file in
                 let name = file.destination.dropFirst(5)
-                return name.contains("/") || !unused.contains(asciiUpper(String(name)))
+                return name.contains("/") || !skipped.contains(asciiUpper(String(name)))
             }
         }
         if let work = child(of: root, named: "_work"), let data = child(of: work, named: "Data") {

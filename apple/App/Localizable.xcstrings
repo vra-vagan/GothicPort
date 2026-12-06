@@ -101,22 +101,22 @@
         }
       }
     },
-    "Click the game in the Games tab and choose that folder or a ZIP archive of it.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нажмите на игру во вкладке «Игры» и выберите эту папку или её ZIP-архив."
-          }
-        }
-      }
-    },
     "Continue": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Продолжить"
+          }
+        }
+      }
+    },
+    "Converting videos…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конвертация видео…"
           }
         }
       }
@@ -351,6 +351,16 @@
         }
       }
     },
+    "Importing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт…"
+          }
+        }
+      }
+    },
     "Keep": {
       "localizations": {
         "ru": {
@@ -521,16 +531,6 @@
         }
       }
     },
-    "Tap the game in the Games tab and choose that folder or a ZIP archive of it.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нажмите на игру во вкладке «Игры» и выберите эту папку или ZIP-архив с ней."
-          }
-        }
-      }
-    },
     "The Chronicles of Myrtana: Archolos": {
       "localizations": {
         "ru": {
@@ -697,6 +697,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "ZIP-архив"
+          }
+        }
+      }
+    },
+    "Click the game and choose that folder or a ZIP archive of it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите на игру и выберите эту папку или её ZIP-архив."
+          }
+        }
+      }
+    },
+    "Tap the game and choose that folder or a ZIP archive of it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите на игру и выберите эту папку или ZIP-архив с ней."
+          }
+        }
+      }
+    },
+    "Voice language": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык озвучки"
+          }
+        }
+      }
+    },
+    "The game has several voice sets. Only the chosen one is imported.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В игре несколько наборов озвучки. Импортируется только выбранный."
           }
         }
       }

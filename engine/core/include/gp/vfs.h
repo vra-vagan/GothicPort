@@ -26,6 +26,7 @@ public:
     size_t mount_game(const std::string& game_dir, std::vector<std::string>* errors = nullptr);
     size_t mount_archives_in(const std::string& dir, std::vector<std::string>* errors = nullptr);
     bool mount_archive(const std::string& path, std::string* error = nullptr);
+    size_t mount_archives(const std::vector<std::string>& paths);
 
     const File* find(std::string_view name) const;
     std::span<const std::byte> read(std::string_view name) const;
