@@ -427,7 +427,8 @@ bool brightest_light(const StaticLight& light, const Aabb& bounds, uint32_t& col
     return found;
 }
 
-SceneGeometry build_scene(const World& world, const Vfs& vfs, const std::vector<Vob>& extra) {
+SceneGeometry build_scene(const World& world, const Vfs& vfs, const std::vector<Vob>& extra,
+                          const std::vector<float>* undo_settle) {
     SceneBuilder builder;
     builder.add_world_mesh(world.mesh);
     const StaticLight light(world.mesh);
@@ -481,12 +482,14 @@ SceneGeometry build_scene(const World& world, const Vfs& vfs, const std::vector<
         if (visual_kind(visual) == VisualKind::Model) {
             ++models;
         }
-        const Aabb bounds = transform_bounds(builder.asset_bounds(asset), vob.transform);
+        Transform transform = vob.transform;
+        if (undo_settle && vob_index != kNoVob && vob_index < undo_settle->size()) transform.position.y -= (*undo_settle)[vob_index];
+        const Aabb bounds = transform_bounds(builder.asset_bounds(asset), transform);
         uint32_t color = kNeutralLight;
         if (brightest_light(light, bounds, color)) {
             ++lit;
         }
-        builder.add_instance(asset, vob.transform, color, vob.cd_dyn, vob_index);
+        builder.add_instance(asset, transform, color, vob.cd_dyn, vob_index);
         builder.set_far_clip(vob_size_factor(vob.bbox.empty() ? bounds : vob.bbox), vob.far_clip_scale);
         if ((vob.visual_ani_mode == 1 || vob.visual_ani_mode == 2) && vob.visual_ani_strength != 0) {
             builder.set_wind(vob.visual_ani_mode, vob.visual_ani_strength);

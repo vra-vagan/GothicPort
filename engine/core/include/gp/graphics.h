@@ -5,6 +5,7 @@
 #include "gp/texture.h"
 
 #include <string_view>
+#include <vector>
 
 namespace gp {
 
@@ -91,8 +92,21 @@ struct GraphicsSettings {
     bool occlusion_culling = true;
 };
 
+struct GraphicsItem {
+    const char* key;
+    const char* label;
+    bool GraphicsSettings::* flag;
+    bool gothic1_only;
+};
+
+const std::vector<GraphicsItem>& graphics_items();
+bool graphics_item_on(const GraphicsSettings& settings, const GraphicsItem& item);
+void set_graphics_item(GraphicsSettings& settings, const GraphicsItem& item, bool on);
+void turn_graphics_items_off(GraphicsSettings& settings, std::string_view list);
 GraphicsSettings effective_graphics(const GraphicsSettings& settings);
-GraphicsSettings graphics_from_environment(bool enhanced = false, bool native_resolution = false);
+GraphicsSettings graphics_from_environment(bool enhanced = false, bool native_resolution = false,
+                                           std::string_view off = {}, float view_distance = 0.0f);
+bool same_graphics(const GraphicsSettings& a, const GraphicsSettings& b);
 struct ColorGrade {
     float saturation = 1;
     float contrast = 0;

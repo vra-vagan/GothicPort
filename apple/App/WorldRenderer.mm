@@ -1,5 +1,7 @@
 #import "WorldRenderer.h"
+#import "GameOptions.h"
 #import "Audio.h"
+#import "Haptics.h"
 #import "GpuProfiler.h"
 
 #include "gp/barrier.h"
@@ -1755,6 +1757,292 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     dispatch_queue_t _encodeQueue;
     dispatch_group_t _encodeGroup;
     uint64_t _actorSyncFrame;
+    id<MTLLibrary> _library;
+    gp::GraphicsSettings _requestedGraphics;
+    std::vector<uint32_t> _instanceRoomAll;
+    bool _stillFrame;
+}
+
+- (BOOL)enhancedControls {
+    return _enhancedControls;
+}
+
+- (void)setEnhancedControls:(BOOL)enhancedControls {
+    if (_enhancedControls == enhancedControls) return;
+    _enhancedControls = enhancedControls;
+    _lookYaw = _yaw;
+    _lookDelta = simd_make_float2(0, 0);
+}
+
+- (void)applyGraphics:(const gp::GraphicsSettings&)graphics view:(MTKView*)view {
+    if (gp::same_graphics(graphics, _requestedGraphics)) {
+        [self drawStill:view];
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    [self finishGpuWork];
+    const gp::GraphicsSettings before = _graphics;
+    const gp::GraphicsSettings previous = _requestedGraphics;
+    _requestedGraphics = graphics;
+    _graphics = graphics;
+    if (![self configureGraphics:view]) {
+        NSLog(@"GothicPort: graphics settings failed, keeping the previous ones");
+        _requestedGraphics = previous;
+        _graphics = previous;
+        [self configureGraphics:view];
+    }
+    if (_world && _scene) [self refreshWorldGraphics:before];
+    NSLog(@"GothicPort: graphics applied in %.0f ms (%s)",
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+          _graphics.enhanced ? "enhanced" : "original");
+    [self drawStill:view];
+}
+
+- (void)drawStill:(MTKView*)view {
+    if (!view || !view.paused || !_scene) return;
+    _stillFrame = true;
+    [view draw];
+    _stillFrame = false;
+}
+
+- (void)finishGpuWork {
+    dispatch_group_wait(_encodeGroup, DISPATCH_TIME_FOREVER);
+    id<MTLCommandBuffer> fence = [_queue commandBuffer];
+    [fence commit];
+    [fence waitUntilCompleted];
+}
+
+- (void)releaseGraphics {
+    for (int i = 0; i < 3; ++i) {
+        _worldPipelines[i] = nil;
+        _objectPipelines[i] = nil;
+        _spritePipelines[i] = nil;
+    }
+    _worldSolidPipeline = nil;
+    _objectSolidPipeline = nil;
+    _prepassWorldPipeline = nil;
+    _prepassObjectPipeline = nil;
+    _reflectWorldPipeline = nil;
+    _reflectObjectPipeline = nil;
+    _reflectSkinnedPipeline = nil;
+    _deepWaterPipeline = nil;
+    _deepFallPipeline = nil;
+    _wavePipeline = nil;
+    for (auto& texture : _waveTextures) texture = nil;
+    _waveCurrent = 0;
+    _waveAccum = 0;
+    _skinnedPipeline = nil;
+    _skinnedFadePipeline = nil;
+    _shadowWorldPipeline = nil;
+    _shadowObjectPipeline = nil;
+    _shadowSolidWorldPipeline = nil;
+    _shadowSolidObjectPipeline = nil;
+    _shadowSkinnedPipeline = nil;
+    _cubeWorldPipeline = nil;
+    _cubeObjectPipeline = nil;
+    _cubeSkinnedPipeline = nil;
+    _shadowMap = nil;
+    _pointMap = nil;
+    _pointStatic = nil;
+    _flameCubes = nil;
+    for (auto& buffer : _pointInstanceBuffers) buffer = nil;
+    _shadowDepth = nil;
+    _shadowSampler = nil;
+    _pointShadows = PointShadows{};
+    _compositePipeline = nil;
+    _lightVolumePipeline = nil;
+    _lightSphere = nil;
+    _lightSphereCount = 0;
+    _lightVolumes.clear();
+    _depthBehind = nil;
+    _cubeSlots = nil;
+    _cubePool = nil;
+    for (auto& buffer : _cubeStaging) buffer = nil;
+    for (auto& buffer : _cubeFrameInstances) buffer = nil;
+    _cubeInstances = nil;
+    _poolOwner.clear();
+    _poolStamp.clear();
+    _stretchPipeline = nil;
+    _picturePipeline = nil;
+    _pictureSource = nil;
+    _motionPipeline = nil;
+    _actorMotionPipeline = nil;
+    _sharpenPipeline = nil;
+    _motionDepth = nil;
+    _skyPipeline = nil;
+    _planetPipeline = nil;
+    _domePipelines[0] = nil;
+    _domePipelines[1] = nil;
+    _barrierPipeline = nil;
+    _screenBlendAlpha = nil;
+    _screenBlendAdd = nil;
+    _portalPipeline = nil;
+    _atmTransmittancePipeline = nil;
+    _atmMultiPipeline = nil;
+    _atmViewPipeline = nil;
+    _atmReferencePipeline = nil;
+    _atmSkyPipeline = nil;
+    _atmSky = nil;
+    _atmTransmittance = nil;
+    _atmMulti = nil;
+    _atmView = nil;
+    _atmReference = nil;
+    _atmStatic = false;
+    _atmStep = 0;
+    _bloomPrefilter = nil;
+    _bloomDown = nil;
+    _bloomUp = nil;
+    _tonemap = nil;
+    _shaftsPipeline = nil;
+    _godMaskPipeline = nil;
+    _godZoomPipeline = nil;
+    _farPrefilter = nil;
+    _farDown = nil;
+    _hizPipeline = nil;
+    for (auto& texture : _hiz) texture = nil;
+    _hizDepth.clear();
+    _hizReady = false;
+    _ssaoPipeline = nil;
+    _ssaoBlurPipeline = nil;
+    _hdrColor = nil;
+    _hdrMultisample = nil;
+    _hdrDepth = nil;
+    _waterScene = nil;
+    _waterDepth = nil;
+    _depthResolved = nil;
+    _motion = nil;
+    _ldr = nil;
+    _upscaled = nil;
+#if !TARGET_OS_SIMULATOR
+    _scaler = nil;
+#endif
+    _farHalf = nil;
+    _farQuarter = nil;
+    _ao = nil;
+    _aoBlur = nil;
+    _bloom = nil;
+    _bloomLevels = nil;
+    _skyMask = nil;
+    _shafts = nil;
+    _godMask = nil;
+    _sceneDistance = nil;
+    _gbufferAlbedo = nil;
+    _gbufferNormal = nil;
+    _probeCubes = nil;
+    _probeDepth = nil;
+    _waterProbesBuilt = false;
+    _albedoSampler = nil;
+}
+
+- (void)refreshWorldGraphics:(const gp::GraphicsSettings&)before {
+    [self updateViewDistance];
+    if (before.water != _graphics.water) {
+        [self uploadSceneGeometry];
+        [self encodeWaterDepth];
+    }
+    if (before.ground_mist != _graphics.ground_mist) [self buildGroundMist];
+    if (before.wet_surfaces != _graphics.wet_surfaces) [self buildRoofMap];
+    const bool lighting = before.interior_light != _graphics.interior_light;
+    const bool instances = lighting || before.wind_sway != _graphics.wind_sway;
+    if (instances) [self buildInstanceData];
+    if (lighting) [self buildInteriorLight];
+    if (instances) [self applyInteriorInstanceLight];
+    if (lighting) {
+        [self bakeWorldLight];
+    } else {
+        [self bakeLightCubes:*_world];
+        [self clearCubePool];
+    }
+    if (_graphics.detail_texture) _grainSlot = [self textureSlot:gp::kDetailGrainTexture];
+    if (_graphics.enhanced_sky) {
+        _milkyWaySlot = [self textureSlot:gp::kMilkyWayTexture];
+        _starDustSlot = [self textureSlot:gp::kStarDustTexture];
+    }
+    if (_graphics.water) {
+        _waterNormalSlot = [self textureSlot:gp::kWaterNormalTexture];
+        _waterDetailSlot = [self textureSlot:gp::kWaterDetailTexture];
+        _waterRippleSlot = [self textureSlot:gp::kWaterRippleTexture];
+    }
+    if (before.normal_maps != _graphics.normal_maps) [self refreshRelief];
+    _waterRings.clear();
+    _ringStates.clear();
+    _swayStrength = 0;
+    _historyReset = true;
+}
+
+- (uint32_t)textureSlot:(const std::string&)name {
+    const auto [it, inserted] = _textureSlots.try_emplace(name, static_cast<uint32_t>(_textureNames.size()));
+    if (!inserted) return it->second;
+    _textureNames.push_back(name);
+    _textures.resize(_textureNames.size(), nil);
+    _relief.resize(_textureNames.size(), nil);
+    _textureCutout.resize(_textureNames.size(), 1);
+    [self loadTextures:{name} first:it->second generation:_generation relief:{}];
+    return it->second;
+}
+
+- (void)refreshRelief {
+    for (auto& texture : _relief) texture = nil;
+    if (!_graphics.normal_maps || !_vfs) return;
+    std::vector<uint32_t> slots;
+    std::vector<uint8_t> wanted(_textureNames.size(), 0);
+    for (const MaterialState& state : _materials) {
+        if (state.uniforms.relief.x <= 0 || state.texture >= wanted.size() || wanted[state.texture]) continue;
+        if (gp::is_generated_texture(_textureNames[state.texture])) continue;
+        wanted[state.texture] = 1;
+        slots.push_back(state.texture);
+    }
+    if (slots.empty()) return;
+    std::vector<std::string> names;
+    for (uint32_t slot : slots) names.push_back(_textureNames[slot]);
+    const auto vfs = _vfs;
+    id<MTLDevice> device = _device;
+    const uint64_t generation = _generation;
+    __weak WorldRenderer* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        dispatch_apply(names.size(), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t item) {
+            gp::Image albedo;
+            if (!gp::decode_ztex(vfs->read(names[item]), albedo, 0)) return;
+            const gp::Image map = gp::relief_map(albedo);
+            if (map.width == 0) return;
+            id<MTLTexture> bumps = make_rgba_texture(device, map);
+            if (!bumps) return;
+            const uint32_t slot = slots[item];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WorldRenderer* strongSelf = weakSelf;
+                if (!strongSelf || strongSelf->_generation != generation || !strongSelf->_graphics.normal_maps) return;
+                if (slot < strongSelf->_relief.size()) strongSelf->_relief[slot] = bumps;
+            });
+        });
+    });
+}
+
+- (BOOL)replaceScene:(std::shared_ptr<const gp::SceneGeometry>)scene view:(MTKView*)view {
+    if (!scene || !_scene || !_world || scene == _scene) return NO;
+    if (scene->instances.size() != _scene->instances.size() || scene->materials.size() != _scene->materials.size() ||
+        scene->assets.size() != _scene->assets.size() || scene->morph_assets.size() != _scene->morph_assets.size()) {
+        NSLog(@"GothicPort: rebuilt scene does not match the loaded one, kept until the next load");
+        return NO;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    [self finishGpuWork];
+    _scene = scene;
+    [self uploadSceneGeometry];
+    [self buildInstanceData];
+    [self encodeWaterDepth];
+    [self buildGroundMist];
+    [self buildRoofMap];
+    [self buildRooms];
+    [self buildInteriorLight];
+    [self applyInteriorInstanceLight];
+    [self bakeWorldLight];
+    _shadowCounts.assign(scene->assets.size(), 0);
+    _assetCounts.assign(_slotAsset.size() * 2, 0);
+    _historyReset = true;
+    NSLog(@"GothicPort: scene geometry replaced in %.0f ms",
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    [self drawStill:view];
+    return YES;
 }
 
 - (nullable instancetype)initWithView:(MTKView*)view {
@@ -1778,36 +2066,17 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     _gpuMilliseconds = 0;
     _gpuAverage = 0;
 
-    _graphics = gp::graphics_from_environment([NSUserDefaults.standardUserDefaults boolForKey:@"enhanced_graphics"],
-                                              TARGET_OS_MACCATALYST);
+    _graphics = app_graphics_settings();
+    _requestedGraphics = _graphics;
     const char* enhancedControls = std::getenv("GP_ENHANCED_CONTROLS");
     _enhancedControls = enhancedControls ? std::atoi(enhancedControls) != 0 : [NSUserDefaults.standardUserDefaults boolForKey:@"enhanced_controls"];
-    _pipelineCutout = true;
-    _pipelineClip = false;
-    _sampleCount = _graphics.msaa && [_device supportsTextureSampleCount:4] ? 4 : 1;
-    _upscale = _graphics.upscale && _graphics.hdr;
-#if TARGET_OS_SIMULATOR
-    _temporal = false;
-#else
-    _temporal = _upscale && std::getenv("GP_UPSCALE_TEMPORAL") && [MTLFXTemporalScalerDescriptor supportsDevice:_device];
-#endif
-    _prepass = std::getenv("GP_PREPASS") != nullptr;
-    _deferred = _graphics.enhanced && _graphics.deferred_lighting && _graphics.hdr && !_prepass;
     if (const char* watch = std::getenv("GP_WHY")) _watchName = [NSString stringWithUTF8String:watch].uppercaseString;
-    if (_upscale) {
-        _sampleCount = 1;
-        view.framebufferOnly = NO;
-        _historyReset = true;
-    }
-    _hdr = _graphics.hdr;
-    _sceneColorFormat = _hdr ? MTLPixelFormatRGBA16Float : view.colorPixelFormat;
     _presentFormat = view.colorPixelFormat;
     _focusAgent = -1;
     _weatherType = 1;
     _plunderAgent = -1;
     _selectedActor = UINT32_MAX;
     _highlightVob = UINT32_MAX;
-    view.sampleCount = _hdr ? 1 : _sampleCount;
     if (const char* capture = std::getenv("GP_CAPTURE")) {
         _capturePath = [NSString stringWithUTF8String:capture];
         if (![_capturePath isAbsolutePath]) {
@@ -1818,12 +2087,145 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
         _captureAfter = after ? std::strtod(after, nullptr) : 12.0;
         view.framebufferOnly = NO;
     }
-    _softParticles = _graphics.soft_particles;
-    view.depthStencilPixelFormat = _hdr ? MTLPixelFormatInvalid : MTLPixelFormatDepth32Float;
     view.clearDepth = 0.0;
     view.clearColor = MTLClearColorMake(kFogColor.x, kFogColor.y, kFogColor.z, 1.0);
+    _library = [_device newDefaultLibrary];
+    if (![self configureGraphics:view]) return nil;
+    id<MTLLibrary> library = _library;
+    MTLVertexDescriptor* labelVertex = [MTLVertexDescriptor vertexDescriptor];
+    labelVertex.attributes[0].format = MTLVertexFormatFloat2;
+    labelVertex.attributes[0].offset = 0;
+    labelVertex.attributes[1].format = MTLVertexFormatFloat2;
+    labelVertex.attributes[1].offset = 8;
+    labelVertex.layouts[0].stride = 16;
+    MTLRenderPipelineDescriptor* label = [[MTLRenderPipelineDescriptor alloc] init];
+    label.vertexFunction = [library newFunctionWithName:@"label_vertex"];
+    label.fragmentFunction = [library newFunctionWithName:@"label_fragment"];
+    label.vertexDescriptor = labelVertex;
+    label.colorAttachments[0].pixelFormat = _presentFormat;
+    label.colorAttachments[0].blendingEnabled = YES;
+    label.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+    label.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    label.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorOne;
+    label.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    NSError* labelError = nil;
+    _labelPipeline = [_device newRenderPipelineStateWithDescriptor:label error:&labelError];
+    if (!_labelPipeline) NSLog(@"GothicPort: label pipeline %@", labelError);
+    for (int i = 0; i < kFramesInFlight; ++i) {
+        _labelQuads[i] = [_device newBufferWithLength:kLabelGlyphs * 6 * 16 options:MTLResourceStorageModeShared];
+    }
+    std::vector<uint32_t> quad_indices(kMaxSprites * 6);
+    for (uint32_t q = 0; q < kMaxSprites; ++q) {
+        const uint32_t base = q * 4;
+        const uint32_t pattern[6] = {base, base + 1, base + 2, base + 2, base + 1, base + 3};
+        std::copy(pattern, pattern + 6, quad_indices.begin() + q * 6);
+    }
+    _spriteIndices = [self bufferWithBytes:quad_indices.data() length:quad_indices.size() * sizeof(uint32_t)];
+    for (auto& buffer : _spriteVertices) {
+        buffer = [_device newBufferWithLength:kMaxSprites * 4 * sizeof(SpriteVertex)
+                                      options:MTLResourceStorageModeShared];
+    }
+    _startTime = CACurrentMediaTime();
 
-    id<MTLLibrary> library = [_device newDefaultLibrary];
+    MTLDepthStencilDescriptor* depth = [[MTLDepthStencilDescriptor alloc] init];
+    depth.depthCompareFunction = MTLCompareFunctionGreater;
+    depth.depthWriteEnabled = YES;
+    _depthWrite = [_device newDepthStencilStateWithDescriptor:depth];
+    depth.depthWriteEnabled = NO;
+    _depthRead = [_device newDepthStencilStateWithDescriptor:depth];
+    depth.depthCompareFunction = MTLCompareFunctionEqual;
+    _depthEqual = [_device newDepthStencilStateWithDescriptor:depth];
+    depth.depthCompareFunction = MTLCompareFunctionGreaterEqual;
+    _depthSky = [_device newDepthStencilStateWithDescriptor:depth];
+    depth.depthCompareFunction = MTLCompareFunctionAlways;
+    _depthAlways = [_device newDepthStencilStateWithDescriptor:depth];
+    for (uint32_t& slot : _skySlots) slot = UINT32_MAX;
+    for (auto& frames : _skyFrameSlots) {
+        for (uint32_t& slot : frames) slot = UINT32_MAX;
+    }
+    _skyFrameCounts = {1, 1, 1, 1};
+    for (uint32_t& slot : _rainSlots) slot = UINT32_MAX;
+    _rainOverride = -1;
+    _clockMinutes = 600;
+    _sightScale = 1;
+    _vobFarScale = 1;
+    _farClip = gp::kSkyFarZ;
+    _vobFar = gp::kSkyFarZ;
+
+    MTLSamplerDescriptor* sampler = [[MTLSamplerDescriptor alloc] init];
+    sampler.minFilter = MTLSamplerMinMagFilterLinear;
+    sampler.magFilter = MTLSamplerMinMagFilterLinear;
+    sampler.mipFilter = MTLSamplerMipFilterNotMipmapped;
+    sampler.sAddressMode = MTLSamplerAddressModeClampToEdge;
+    sampler.tAddressMode = MTLSamplerAddressModeClampToEdge;
+    sampler.maxAnisotropy = 1;
+    _lightmapSampler = [_device newSamplerStateWithDescriptor:sampler];
+    _postSampler = [_device newSamplerStateWithDescriptor:sampler];
+
+    const uint32_t white_pixel = 0xFFFFFFFF;
+    MTLTextureDescriptor* white = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                                     width:1
+                                                                                    height:1
+                                                                                 mipmapped:NO];
+    _white = [_device newTextureWithDescriptor:white];
+    [_white replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&white_pixel bytesPerRow:4];
+    const uint32_t black_pixel = 0xFF000000;
+    _black = [_device newTextureWithDescriptor:white];
+    [_black replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&black_pixel bytesPerRow:4];
+    MTLTextureDescriptor* cube = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                                       size:1
+                                                                                  mipmapped:NO];
+#if !TARGET_OS_SIMULATOR
+    cube.textureType = MTLTextureTypeCubeArray;
+    cube.arrayLength = 1;
+#endif
+    _blackCube = [_device newTextureWithDescriptor:cube];
+    const uint32_t clear_pixel = 0;
+    for (NSUInteger face = 0; face < 6; ++face) {
+        [_blackCube replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 slice:face withBytes:&clear_pixel bytesPerRow:4 bytesPerImage:4];
+    }
+    white.textureType = MTLTextureType2DArray;
+    white.arrayLength = 1;
+    _lightmaps = [_device newTextureWithDescriptor:white];
+    [_lightmaps replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
+                  mipmapLevel:0
+                        slice:0
+                    withBytes:&white_pixel
+                  bytesPerRow:4
+                bytesPerImage:4];
+    return self;
+}
+
+- (BOOL)configureGraphics:(MTKView*)view {
+    [self releaseGraphics];
+    id<MTLLibrary> library = _library;
+    _pipelineCutout = true;
+    _pipelineClip = false;
+    _buildingShadow = false;
+    _buildingDepthOnly = false;
+    _buildingPrepass = false;
+    _buildingCube = false;
+    _sampleCount = _graphics.msaa && [_device supportsTextureSampleCount:4] ? 4 : 1;
+    _upscale = _graphics.upscale && _graphics.hdr;
+#if TARGET_OS_SIMULATOR
+    _temporal = false;
+#else
+    _temporal = _upscale && std::getenv("GP_UPSCALE_TEMPORAL") && [MTLFXTemporalScalerDescriptor supportsDevice:_device];
+#endif
+    _prepass = std::getenv("GP_PREPASS") != nullptr;
+    _deferred = _graphics.enhanced && _graphics.deferred_lighting && _graphics.hdr && !_prepass;
+    _historyReset = true;
+    if (_upscale) {
+        _sampleCount = 1;
+        view.framebufferOnly = NO;
+    } else if (!_capturePath && !_snapshotHandler) {
+        view.framebufferOnly = YES;
+    }
+    _hdr = _graphics.hdr;
+    _sceneColorFormat = _hdr ? MTLPixelFormatRGBA16Float : view.colorPixelFormat;
+    view.sampleCount = _hdr ? 1 : _sampleCount;
+    _softParticles = _graphics.soft_particles;
+    view.depthStencilPixelFormat = _hdr ? MTLPixelFormatInvalid : MTLPixelFormatDepth32Float;
     if (_softParticles && ![self spritePipelineWithLibrary:library view:view blend:0]) {
         NSLog(@"GothicPort: framebuffer fetch unsupported, soft particles off");
         _softParticles = false;
@@ -1900,7 +2302,7 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
                                                      vertex:@"object_vertex"
                                                       blend:static_cast<Blend>(blend)];
         if (!_worldPipelines[blend] || !_objectPipelines[blend]) {
-            return nil;
+            return NO;
         }
     }
     _pipelineCutout = false;
@@ -1912,7 +2314,7 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     _buildingPrepass = false;
     if (!_prepassWorldPipeline || !_prepassObjectPipeline) _prepass = false;
     _pipelineCutout = true;
-    if (!_worldSolidPipeline || !_objectSolidPipeline) return nil;
+    if (!_worldSolidPipeline || !_objectSolidPipeline) return NO;
     if (_graphics.water && _graphics.water_reflections) {
         const NSUInteger samples = _sampleCount;
         const bool soft = _softParticles;
@@ -2067,7 +2469,7 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     NSLog(@"GothicPort: upscale %s, render scale %.2f", !_upscale ? "off" : _temporal ? "MetalFX temporal" : "bilinear stretch",
           _graphics.render_scale);
     if (!_skinnedPipeline || !_skinnedFadePipeline) {
-        return nil;
+        return NO;
     }
     MTLRenderPipelineDescriptor* sky = [[MTLRenderPipelineDescriptor alloc] init];
     sky.rasterSampleCount = _sampleCount;
@@ -2081,7 +2483,7 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     _skyPipeline = [_device newRenderPipelineStateWithDescriptor:sky error:&skyError];
     if (!_skyPipeline) {
         NSLog(@"GothicPort: sky pipeline creation failed: %@", skyError);
-        return nil;
+        return NO;
     }
     {
         MTLRenderPipelineDescriptor* blend = [[MTLRenderPipelineDescriptor alloc] init];
@@ -2133,29 +2535,6 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
         color.destinationAlphaBlendFactor = additive ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
         _domePipelines[additive] = [_device newRenderPipelineStateWithDescriptor:dome error:&skyError];
     }
-    MTLVertexDescriptor* labelVertex = [MTLVertexDescriptor vertexDescriptor];
-    labelVertex.attributes[0].format = MTLVertexFormatFloat2;
-    labelVertex.attributes[0].offset = 0;
-    labelVertex.attributes[1].format = MTLVertexFormatFloat2;
-    labelVertex.attributes[1].offset = 8;
-    labelVertex.layouts[0].stride = 16;
-    MTLRenderPipelineDescriptor* label = [[MTLRenderPipelineDescriptor alloc] init];
-    label.vertexFunction = [library newFunctionWithName:@"label_vertex"];
-    label.fragmentFunction = [library newFunctionWithName:@"label_fragment"];
-    label.vertexDescriptor = labelVertex;
-    label.colorAttachments[0].pixelFormat = _presentFormat;
-    label.colorAttachments[0].blendingEnabled = YES;
-    label.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-    label.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-    label.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorOne;
-    label.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-    NSError* labelError = nil;
-    _labelPipeline = [_device newRenderPipelineStateWithDescriptor:label error:&labelError];
-    if (!_labelPipeline) NSLog(@"GothicPort: label pipeline %@", labelError);
-    for (int i = 0; i < kFramesInFlight; ++i) {
-        _labelQuads[i] = [_device newBufferWithLength:kLabelGlyphs * 6 * 16 options:MTLResourceStorageModeShared];
-    }
-
     MTLVertexDescriptor* barrierVertex = [MTLVertexDescriptor vertexDescriptor];
     barrierVertex.attributes[0].format = MTLVertexFormatFloat3;
     barrierVertex.attributes[0].offset = offsetof(gp::BarrierVertex, position);
@@ -2180,41 +2559,18 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     _barrierPipeline = [_device newRenderPipelineStateWithDescriptor:barrier error:&skyError];
     if (!_planetPipeline || !_domePipelines[0] || !_domePipelines[1] || !_barrierPipeline) {
         NSLog(@"GothicPort: sky dome pipeline creation failed: %@", skyError);
-        return nil;
+        return NO;
     }
     if (_graphics.enhanced_sky) [self makeAtmosphere:library];
     for (int blend = 0; blend < 3; ++blend) {
         _spritePipelines[blend] = [self spritePipelineWithLibrary:library view:view blend:blend];
         if (!_spritePipelines[blend]) {
-            return nil;
+            return NO;
         }
     }
     if (_hdr && ![self makePostPipelines:library view:view]) {
-        return nil;
+        return NO;
     }
-    std::vector<uint32_t> quad_indices(kMaxSprites * 6);
-    for (uint32_t q = 0; q < kMaxSprites; ++q) {
-        const uint32_t base = q * 4;
-        const uint32_t pattern[6] = {base, base + 1, base + 2, base + 2, base + 1, base + 3};
-        std::copy(pattern, pattern + 6, quad_indices.begin() + q * 6);
-    }
-    _spriteIndices = [self bufferWithBytes:quad_indices.data() length:quad_indices.size() * sizeof(uint32_t)];
-    for (auto& buffer : _spriteVertices) {
-        buffer = [_device newBufferWithLength:kMaxSprites * 4 * sizeof(SpriteVertex)
-                                      options:MTLResourceStorageModeShared];
-    }
-    _startTime = CACurrentMediaTime();
-
-    MTLDepthStencilDescriptor* depth = [[MTLDepthStencilDescriptor alloc] init];
-    depth.depthCompareFunction = MTLCompareFunctionGreater;
-    depth.depthWriteEnabled = YES;
-    _depthWrite = [_device newDepthStencilStateWithDescriptor:depth];
-    depth.depthWriteEnabled = NO;
-    _depthRead = [_device newDepthStencilStateWithDescriptor:depth];
-    depth.depthCompareFunction = MTLCompareFunctionEqual;
-    _depthEqual = [_device newDepthStencilStateWithDescriptor:depth];
-    depth.depthCompareFunction = MTLCompareFunctionGreaterEqual;
-    _depthSky = [_device newDepthStencilStateWithDescriptor:depth];
     {
         MTLRenderPipelineDescriptor* portal = [[MTLRenderPipelineDescriptor alloc] init];
         portal.rasterSampleCount = _sampleCount;
@@ -2232,21 +2588,6 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
         _portalPipeline = [_device newRenderPipelineStateWithDescriptor:portal error:&portalError];
         if (!_portalPipeline) NSLog(@"GothicPort: portal pipeline failed: %@", portalError);
     }
-    depth.depthCompareFunction = MTLCompareFunctionAlways;
-    _depthAlways = [_device newDepthStencilStateWithDescriptor:depth];
-    for (uint32_t& slot : _skySlots) slot = UINT32_MAX;
-    for (auto& frames : _skyFrameSlots) {
-        for (uint32_t& slot : frames) slot = UINT32_MAX;
-    }
-    _skyFrameCounts = {1, 1, 1, 1};
-    for (uint32_t& slot : _rainSlots) slot = UINT32_MAX;
-    _rainOverride = -1;
-    _clockMinutes = 600;
-    _sightScale = 1;
-    _vobFarScale = 1;
-    _farClip = gp::kSkyFarZ;
-    _vobFar = gp::kSkyFarZ;
-
     MTLSamplerDescriptor* sampler = [[MTLSamplerDescriptor alloc] init];
     sampler.minFilter = MTLSamplerMinMagFilterLinear;
     sampler.magFilter = MTLSamplerMinMagFilterLinear;
@@ -2255,45 +2596,9 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     sampler.tAddressMode = MTLSamplerAddressModeRepeat;
     sampler.maxAnisotropy = _graphics.anisotropic ? 16 : 1;
     _albedoSampler = [_device newSamplerStateWithDescriptor:sampler];
-    sampler.mipFilter = MTLSamplerMipFilterNotMipmapped;
-    sampler.sAddressMode = MTLSamplerAddressModeClampToEdge;
-    sampler.tAddressMode = MTLSamplerAddressModeClampToEdge;
-    sampler.maxAnisotropy = 1;
-    _lightmapSampler = [_device newSamplerStateWithDescriptor:sampler];
-    _postSampler = [_device newSamplerStateWithDescriptor:sampler];
-
-    const uint32_t white_pixel = 0xFFFFFFFF;
-    MTLTextureDescriptor* white = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-                                                                                     width:1
-                                                                                    height:1
-                                                                                 mipmapped:NO];
-    _white = [_device newTextureWithDescriptor:white];
-    [_white replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&white_pixel bytesPerRow:4];
-    const uint32_t black_pixel = 0xFF000000;
-    _black = [_device newTextureWithDescriptor:white];
-    [_black replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&black_pixel bytesPerRow:4];
-    MTLTextureDescriptor* cube = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-                                                                                       size:1
-                                                                                  mipmapped:NO];
-#if !TARGET_OS_SIMULATOR
-    cube.textureType = MTLTextureTypeCubeArray;
-    cube.arrayLength = 1;
-#endif
-    _blackCube = [_device newTextureWithDescriptor:cube];
-    const uint32_t clear_pixel = 0;
-    for (NSUInteger face = 0; face < 6; ++face) {
-        [_blackCube replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 slice:face withBytes:&clear_pixel bytesPerRow:4 bytesPerImage:4];
-    }
-    white.textureType = MTLTextureType2DArray;
-    white.arrayLength = 1;
-    _lightmaps = [_device newTextureWithDescriptor:white];
-    [_lightmaps replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
-                  mipmapLevel:0
-                        slice:0
-                    withBytes:&white_pixel
-                  bytesPerRow:4
-                bytesPerImage:4];
-    return self;
+    for (auto& slot : _pointSlots) slot = PointSlot{};
+    for (auto& slot : _flameSlots) slot = {};
+    return YES;
 }
 
 - (nullable id<MTLRenderPipelineState>)pipelineWithLibrary:(id<MTLLibrary>)library
@@ -3680,6 +3985,21 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
             add_quad(center, simd_make_float3(mark.axis_u.x, mark.axis_u.y, mark.axis_u.z),
                      simd_make_float3(mark.axis_v.x, mark.axis_v.y, mark.axis_v.z), markSlot, multiply, pack_rgba(255, 255, 255, 255));
         }
+        const uint8_t blended = static_cast<uint8_t>(gp::SpriteBlend::Blend);
+        for (const gp::BloodVob& vob : _simulation->blood_vobs()) {
+            const uint32_t color = pack_rgba(255, 255, 255, std::clamp(vob.alpha, 0.0f, 1.0f) * 255.0f);
+            for (const gp::BloodMark& mark : vob.marks) {
+                const simd_float3 center = simd_make_float3(mark.quad.position.x, mark.quad.position.y, mark.quad.position.z);
+                if (simd_distance(center, _position) > kDecalDistance) continue;
+                const auto sprite = _effects->visual_sprites.find(mark.texture);
+                if (sprite == _effects->visual_sprites.end()) continue;
+                const float shown = mark.scale > 0.0f ? 1.0f / mark.scale : 1.0f;
+                const float across = mark.wall ? 1.0f : shown;
+                add_quad(center, simd_make_float3(mark.quad.axis_u.x, mark.quad.axis_u.y, mark.quad.axis_u.z) * across,
+                         simd_make_float3(mark.quad.axis_v.x, mark.quad.axis_v.y, mark.quad.axis_v.z) * shown,
+                         [self spriteSlot:sprite->second time:0 fps:0 looping:false], blended, color);
+            }
+        }
         const uint8_t additive = static_cast<uint8_t>(gp::SpriteBlend::Add);
         for (const gp::LightningFlash& flash : _simulation->flashes()) {
             const SpriteFrame frame = [self spriteFrame:_effects->flash time:flash.age() fps:gp::kFlashTextureFps looping:true];
@@ -4757,42 +5077,8 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     return buffer ?: [self bufferWithBytes:bytes length:length];
 }
 
-- (void)setWorld:(std::shared_ptr<const gp::World>)world
-           scene:(std::shared_ptr<const gp::SceneGeometry>)scene
-          actors:(std::shared_ptr<gp::ActorScene>)actors
-      simulation:(std::shared_ptr<gp::NpcSimulation>)simulation
-         effects:(std::shared_ptr<const gp::EffectScene>)effects
-       collision:(std::shared_ptr<const gp::StaticLight>)collision
-             vfs:(std::shared_ptr<const gp::Vfs>)vfs
-            name:(NSString*)name {
-    const auto setupStart = std::chrono::steady_clock::now();
-    _rain.reset();
-    _collision = collision;
-    _world = world;
-    _focusStatic.clear();
-    for (uint32_t v = 0; v < world->vobs.size(); ++v) {
-        const gp::Vob& vob = world->vobs[v];
-        gp::FocusKind kind = gp::FocusKind::None;
-        if (vob.class_name.starts_with("oCItem")) {
-            kind = gp::FocusKind::Item;
-        } else if (vob.class_name.size() >= 5 && strncasecmp(vob.class_name.c_str(), "oCMob", 5) == 0 && !vob.visual.empty()) {
-            if (!_interaction || _interaction->takes_focus(v)) kind = gp::FocusKind::Mob;
-        }
-        if (kind == gp::FocusKind::None) continue;
-        _focusStatic.push_back(gp::focus_candidate(vob, kind, v));
-    }
-    _scene = scene;
-    _vfs = vfs;
-    _cameraEyeSet = false;
-    _instanceHighlight.clear();
-    _highlightList.clear();
-    _highlightKind = gp::FocusKind::None;
-    _highlightVob = UINT32_MAX;
-    _highlight = 0;
-    [self loadLabelFont];
-    _worldName = [name copy];
-    ++_generation;
-
+- (void)uploadSceneGeometry {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
     const gp::TerrainLod& lod = scene->lod;
     const bool hasLod = !lod.coarse_first.empty() && lod.coarse_first.size() == scene->cells.size() &&
                         lod.fine_skirt_first.size() == scene->cells.size() && lod.coarse_skirt_first.size() == scene->cells.size();
@@ -4928,6 +5214,10 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
             _rangeWaterBox[r] = box;
         }
     }
+}
+
+- (void)buildInstanceData {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
     _instanceData.resize(scene->instances.size());
     _instanceAlpha.resize(scene->instances.size());
     for (size_t i = 0; i < scene->instances.size(); ++i) {
@@ -4951,37 +5241,16 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
             _instanceData[i].wind_scale = simd_make_float4(inverse(size.x), inverse(size.y), inverse(size.z), strength);
         }
     }
-    for (auto& buffer : _instanceBuffers) {
-        buffer = [_device newBufferWithLength:std::max<size_t>(1, scene->instances.size()) * sizeof(InstanceData)
-                                      options:MTLResourceStorageModeShared];
-    }
-    for (auto& buffer : _shadowInstanceBuffers) {
-        buffer = [_device newBufferWithLength:std::max<size_t>(1, scene->instances.size()) * 4 * sizeof(InstanceData)
-                                      options:MTLResourceStorageModeShared];
-    }
-    _shadowCounts.assign(scene->assets.size(), 0);
-    _assetCounts.assign(_slotAsset.size() * 2, 0);
-    _morphPlayers.clear();
-    _morphOffsets.clear();
-    _morphRunning.clear();
-    _morphOfVob.clear();
-    _assetMorph.assign(scene->assets.size(), -1);
-    uint32_t morphVertexCount = 0;
-    for (size_t m = 0; m < scene->morph_assets.size(); ++m) {
-        const gp::MorphAsset& morph = scene->morph_assets[m];
-        _morphPlayers.emplace_back(morph.mesh->animations.front(), uint32_t(m + 1));
-        _morphRunning.push_back(morph.start_on ? 1 : 0);
-        _morphOfVob[morph.vob] = m;
-        _morphOffsets.push_back(morphVertexCount);
-        _assetMorph[morph.asset] = int32_t(m);
-        morphVertexCount += uint32_t(morph.wedge_positions.size());
-    }
-    for (auto& buffer : _morphVertices) {
-        buffer = [_device newBufferWithLength:std::max<size_t>(1, morphVertexCount) * sizeof(gp::GeometryVertex)
-                                      options:MTLResourceStorageModeShared];
-    }
+    [self applyInstanceRooms];
+}
 
-    _bakedLayers = 0;
+- (void)applyInstanceRooms {
+    if (_instanceRoomAll.size() != _instanceData.size()) return;
+    for (size_t i = 0; i < _instanceData.size(); ++i) _instanceData[i].fade.y = float(_instanceRoomAll[i]);
+}
+
+- (void)buildGroundMist {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
     _groundMap = nil;
     _ground = gp::GroundMap{};
     if (_graphics.ground_mist) {
@@ -5004,14 +5273,12 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
                           bytesPerRow:_ground.width * sizeof(uint16_t)];
         }
     }
+}
+
+- (void)buildRoofMap {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
     _roofMap = nil;
     _roof = gp::GroundMap{};
-    _wet = gp::Wetness{};
-    _weatherClock = -1;
-    _flash = 0;
-    _lightningNext = -1;
-    _lightningStart = -1;
-    _bolt.clear();
     if (_graphics.wet_surfaces) {
         const double roofStart = CACurrentMediaTime();
         _roof = gp::build_roof_map(*scene);
@@ -5031,14 +5298,11 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
                         bytesPerRow:_roof.width * sizeof(uint16_t)];
         }
     }
-    if (!_graphics.interior_light) [self uploadLightmaps:gp::uniform_lightmaps(world->mesh.lightmap_images)];
+}
 
-    std::unordered_map<std::string, uint32_t> slots;
-    std::vector<std::string> names;
-    _materials.clear();
-    for (const gp::Material& material : scene->materials) {
-        _materials.push_back(make_material_state(material, slots, names, *vfs));
-    }
+- (void)encodeWaterDepth {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
+    const std::shared_ptr<const gp::StaticLight> collision = _collision;
     if (_graphics.water && collision) {
         if (_worldVertices.contents == scene->world_vertices.data()) {
             bool lightmapped = false;
@@ -5076,7 +5340,290 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
             }
         }
     }
+}
 
+- (void)buildRooms {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
+    const std::shared_ptr<const gp::World> world = _world;
+    _roomIndex = std::make_unique<gp::RoomIndex>(*scene);
+    {
+        const std::vector<gp::Opening> openings = gp::find_openings(world->mesh, *_roomIndex);
+        uint32_t maxRoom = 0;
+        for (const gp::Opening& opening : openings) maxRoom = std::max(maxRoom, opening.room);
+        _roomOpenings.assign(maxRoom + 1, {});
+        for (const gp::Opening& opening : openings) _roomOpenings[opening.room].push_back(opening);
+        _instanceRoom.assign(scene->instances.size(), 0);
+        _instanceRoomAll.assign(scene->instances.size(), 0);
+        for (size_t i = 0; i < scene->instances.size(); ++i) {
+            const gp::Aabb& b = scene->instances[i].bounds;
+            const gp::Vec3 p{(b.min.x + b.max.x) * 0.5f, b.min.y + 40.0f, (b.min.z + b.max.z) * 0.5f};
+            const uint32_t room = _roomIndex->room_at(p, 250.0f);
+            if (room < _roomOpenings.size() && !_roomOpenings[room].empty()) _instanceRoom[i] = room;
+            _instanceRoomAll[i] = room;
+        }
+        _roomBounds.assign(_roomOpenings.size(), gp::Aabb{});
+        for (const gp::GeometryVertex& vertex : scene->world_vertices) {
+            const uint32_t room = gp::vertex_room(vertex);
+            if (room != 0 && room < _roomBounds.size()) {
+                _roomBounds[room].extend(gp::Vec3{vertex.position[0], vertex.position[1], vertex.position[2]});
+            }
+        }
+        _roomVisible.assign(_roomOpenings.size(), -1);
+    }
+    [self applyInstanceRooms];
+}
+
+- (void)buildInteriorLight {
+    const std::shared_ptr<const gp::World> world = _world;
+    _roomLights.clear();
+    _spills.clear();
+    if (!_roomIndex || !_effects) return;
+    if (_graphics.interior_light) {
+        const gp::RoomIndex& rooms = *_roomIndex;
+        std::vector<gp::Vec3> lamps;
+        for (const gp::Vob& vob : world->vobs) {
+            const std::string visual = gp::to_upper_ascii(vob.visual);
+            for (const char* word : {"LAMP", "CANDLE", "KERZE", "FIRE", "TORCH", "FACKEL", "LANTERN", "LATERNE", "CHANDELIER",
+                                     "LEUCHTER", "KAMIN", "OFEN", "STOVE", "BRAZIER", "FEUER", "OVEN", "SMITH", "BRATPFANNE"}) {
+                if (visual.find(word) != std::string::npos) {
+                    lamps.push_back(vob.transform.position);
+                    break;
+                }
+            }
+        }
+        auto lamp_near = [&](const gp::Vec3& p) {
+            for (const gp::Vec3& lamp : lamps) {
+                const float dx = lamp.x - p.x, dy = lamp.y - p.y, dz = lamp.z - p.z;
+                if (dx * dx + dy * dy + dz * dz < kRoomFlameRadius * kRoomFlameRadius) return true;
+            }
+            return false;
+        };
+        for (const gp::Vob& vob : world->vobs) {
+            if (!vob.light.present || !vob.light.is_static || !vob.light.turned_on || vob.light.range <= 0) continue;
+            const uint32_t room = rooms.room_at(vob.transform.position, std::min(vob.light.range, 600.0f));
+            gp::Vec3 flame;
+            const bool fire = gp::flame_near(*_effects, vob.transform.position, kRoomFlameRadius, flame) || lamp_near(vob.transform.position);
+            if (room != 0) _roomLights.push_back(RoomLight{vob.light, vob.transform.position, room, !fire});
+        }
+        std::vector<SpillSource> sources;
+        auto add_dynamic = [&](const gp::LightInfo& light, const gp::Vec3& position, int group) {
+            const uint32_t room = rooms.room_at(position, std::min(light.range, 600.0f));
+            if (room != 0) sources.push_back(SpillSource{RoomLight{light, position, room, false}, group});
+        };
+        for (const gp::Vob& vob : world->vobs) {
+            if (!vob.light.present || vob.light.is_static || !vob.light.turned_on || vob.light.range <= 0) continue;
+            add_dynamic(vob.light, vob.transform.position, -1);
+        }
+        for (const gp::EffectLight& light : _effects->lights) add_dynamic(light.light, light.position, light.group);
+        for (gp::Opening opening : gp::find_openings(world->mesh, rooms)) {
+            float lit = 0;
+            std::unordered_map<uint32_t, float> lightRooms;
+            auto weigh = [&](const gp::Vec3& p, const gp::LightInfo& light, uint32_t room) {
+                const gp::Vec3 d{p.x - opening.center.x, p.y - opening.center.y, p.z - opening.center.z};
+                const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+                if (distance > 600.0f || room == 0) return;
+                const float w = (1.0f - distance / 600.0f) * (0.299f * light.color.x + 0.587f * light.color.y + 0.114f * light.color.z);
+                const float along = d.x * opening.outward.x + d.y * opening.outward.y + d.z * opening.outward.z;
+                if (std::fabs(along) < 30.0f) return;
+                lit += along < 0 ? w : -w;
+                if (along > 0) lightRooms[room] += w;
+            };
+            for (const RoomLight& light : _roomLights) weigh(light.position, light.light, light.room);
+            for (const SpillSource& source : sources) weigh(source.light.position, source.light.light, source.light.room);
+            if (lit < 0 && !lightRooms.empty()) {
+                opening.outward = gp::Vec3{-opening.outward.x, -opening.outward.y, -opening.outward.z};
+                opening.room = std::max_element(lightRooms.begin(), lightRooms.end(),
+                                                [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+            }
+            Spill spill;
+            spill.opening = opening;
+            spill.range = std::clamp(opening.size * 4.0f, 400.0f, 1600.0f);
+            auto shade = [&](bool night) {
+                return [&, night](const gp::Vec3& p, const gp::Vec3& baked) {
+                    gp::Vec3 direct{0, 0, 0};
+                    float fire = 0;
+                    for (const RoomLight& light : _roomLights) {
+                        if (light.room != opening.room || (night && light.daylight)) continue;
+                        const gp::Vec3 d{light.position.x - p.x, light.position.y - p.y, light.position.z - p.z};
+                        const float t = std::clamp(1.0f - std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / light.light.range, 0.0f, 1.0f);
+                        const float w = t * t * (3.0f - 2.0f * t) * 0.7f / 255.0f;
+                        direct = gp::Vec3{direct.x + light.light.color.x * w, direct.y + light.light.color.y * w,
+                                          direct.z + light.light.color.z * w};
+                        if (!light.daylight) {
+                            fire += w * (0.299f * light.light.color.x + 0.587f * light.light.color.y + 0.114f * light.light.color.z);
+                        }
+                    }
+                    const float level = std::max(0.299f * baked.x + 0.587f * baked.y + 0.114f * baked.z, 0.01f);
+                    const float keep = night ? std::clamp((fire + 0.05f) / level, 0.15f, 1.0f) : 1.0f;
+                    return gp::Vec3{baked.x * kRoomAmbient * keep + direct.x * kRoomDirect,
+                                    baked.y * kRoomAmbient * keep + direct.y * kRoomDirect,
+                                    baked.z * kRoomAmbient * keep + direct.z * kRoomDirect};
+                };
+            };
+            spill.baked = rooms.baked_light(world->mesh, opening, 500.0f, shade(false));
+            spill.night = rooms.baked_light(world->mesh, opening, 500.0f, shade(true));
+            for (const SpillSource& source : sources) {
+                const RoomLight& light = source.light;
+                const gp::Vec3 d{light.position.x - opening.center.x, light.position.y - opening.center.y,
+                                 light.position.z - opening.center.z};
+                const float reach = light.light.range;
+                if (light.room == opening.room && d.x * d.x + d.y * d.y + d.z * d.z < reach * reach) {
+                    spill.sources.push_back(source);
+                }
+            }
+            std::vector<std::pair<float, SpillSource>> lamps;
+            auto consider = [&](const SpillSource& source) {
+                const RoomLight& light = source.light;
+                if (light.room != opening.room || light.daylight) return;
+                const gp::Vec3 d{light.position.x - opening.center.x, light.position.y - opening.center.y,
+                                 light.position.z - opening.center.z};
+                if (d.x * opening.outward.x + d.y * opening.outward.y + d.z * opening.outward.z >= 0) return;
+                const float reach = light.light.range * kLampReach;
+                const float t = 1.0f - std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / reach;
+                if (t <= 0) return;
+                lamps.emplace_back(-t * (0.299f * light.light.color.x + 0.587f * light.light.color.y + 0.114f * light.light.color.z), source);
+            };
+            for (const SpillSource& source : sources) consider(source);
+            for (const RoomLight& light : _roomLights) consider(SpillSource{light, -2});
+            std::sort(lamps.begin(), lamps.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (size_t i = 0; i < lamps.size() && i < 2; ++i) spill.lamps.push_back(lamps[i].second);
+            if (!spill.sources.empty() || !spill.lamps.empty() || spill.baked.x + spill.baked.y + spill.baked.z > 0.03f) {
+                _spills.push_back(std::move(spill));
+            }
+        }
+    }
+}
+
+- (void)applyInteriorInstanceLight {
+    const std::shared_ptr<const gp::SceneGeometry> scene = _scene;
+    if (_graphics.interior_light && !_roomLights.empty()) {
+        const float scale = gp::kVertexLightScale / 255.0f;
+        for (size_t i = 0; i < scene->instances.size(); ++i) {
+            if (_instanceData[i].light.w > 0.5f) continue;
+            const gp::Aabb& box = scene->instances[i].bounds;
+            const gp::Vec3 center{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f,
+                                  (box.min.z + box.max.z) * 0.5f};
+            simd_float3 direct = simd_make_float3(0, 0, 0);
+            for (const RoomLight& light : _roomLights) {
+                const float range = gp::mean_light_range(light.light);
+                if (range <= 0) continue;
+                const gp::Vec3 d{light.position.x - center.x, light.position.y - center.y, light.position.z - center.z};
+                const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+                if (distance >= range) continue;
+                if (_collision && _collision->segment_hits(light.position, center)) continue;
+                const float t = std::clamp(1.0f - distance / range, 0.0f, 1.0f);
+                const float w = t * t * (3.0f - 2.0f * t) * scale;
+                const gp::Vec3 color = gp::mean_light_color(light.light);
+                direct += simd_make_float3(color.x, color.y, color.z) * w;
+            }
+            _instanceData[i].light.xyz = _instanceData[i].light.xyz * kRoomAmbient + direct * kRoomDirect;
+            _instanceData[i].sunlit.xyz = _instanceData[i].sunlit.xyz * kRoomAmbient + direct * kRoomDirect;
+        }
+    }
+}
+
+- (void)bakeWorldLight {
+    _bakedLayers = 0;
+    if (_graphics.interior_light) {
+        [self bakeLightmaps:*_world scene:*_scene];
+    } else {
+        [self uploadLightmaps:gp::uniform_lightmaps(_world->mesh.lightmap_images)];
+    }
+    [self bakeLightCubes:*_world];
+    [self clearCubePool];
+}
+
+- (void)updateViewDistance {
+    _sightScale = gp::sight_scale(_sky.sight_value) * _graphics.view_distance;
+    _vobFarScale = gp::vob_far_scale(_sky.vob_far_clip_scale, _gothic1) * _graphics.view_distance;
+}
+
+- (void)setWorld:(std::shared_ptr<const gp::World>)world
+           scene:(std::shared_ptr<const gp::SceneGeometry>)scene
+          actors:(std::shared_ptr<gp::ActorScene>)actors
+      simulation:(std::shared_ptr<gp::NpcSimulation>)simulation
+         effects:(std::shared_ptr<const gp::EffectScene>)effects
+       collision:(std::shared_ptr<const gp::StaticLight>)collision
+             vfs:(std::shared_ptr<const gp::Vfs>)vfs
+            name:(NSString*)name {
+    const auto setupStart = std::chrono::steady_clock::now();
+    [GameHaptics.shared heroHitpoints:0 maximum:0];
+    _rain.reset();
+    _collision = collision;
+    _world = world;
+    _focusStatic.clear();
+    for (uint32_t v = 0; v < world->vobs.size(); ++v) {
+        const gp::Vob& vob = world->vobs[v];
+        gp::FocusKind kind = gp::FocusKind::None;
+        if (vob.class_name.starts_with("oCItem")) {
+            kind = gp::FocusKind::Item;
+        } else if (vob.class_name.size() >= 5 && strncasecmp(vob.class_name.c_str(), "oCMob", 5) == 0 && !vob.visual.empty()) {
+            if (!_interaction || _interaction->takes_focus(v)) kind = gp::FocusKind::Mob;
+        }
+        if (kind == gp::FocusKind::None) continue;
+        _focusStatic.push_back(gp::focus_candidate(vob, kind, v));
+    }
+    _scene = scene;
+    _vfs = vfs;
+    _cameraEyeSet = false;
+    _instanceHighlight.clear();
+    _highlightList.clear();
+    _highlightKind = gp::FocusKind::None;
+    _highlightVob = UINT32_MAX;
+    _highlight = 0;
+    [self loadLabelFont];
+    _worldName = [name copy];
+    ++_generation;
+
+    [self uploadSceneGeometry];
+    [self buildInstanceData];
+    for (auto& buffer : _instanceBuffers) {
+        buffer = [_device newBufferWithLength:std::max<size_t>(1, scene->instances.size()) * sizeof(InstanceData)
+                                      options:MTLResourceStorageModeShared];
+    }
+    for (auto& buffer : _shadowInstanceBuffers) {
+        buffer = [_device newBufferWithLength:std::max<size_t>(1, scene->instances.size()) * 4 * sizeof(InstanceData)
+                                      options:MTLResourceStorageModeShared];
+    }
+    _shadowCounts.assign(scene->assets.size(), 0);
+    _assetCounts.assign(_slotAsset.size() * 2, 0);
+    _morphPlayers.clear();
+    _morphOffsets.clear();
+    _morphRunning.clear();
+    _morphOfVob.clear();
+    _assetMorph.assign(scene->assets.size(), -1);
+    uint32_t morphVertexCount = 0;
+    for (size_t m = 0; m < scene->morph_assets.size(); ++m) {
+        const gp::MorphAsset& morph = scene->morph_assets[m];
+        _morphPlayers.emplace_back(morph.mesh->animations.front(), uint32_t(m + 1));
+        _morphRunning.push_back(morph.start_on ? 1 : 0);
+        _morphOfVob[morph.vob] = m;
+        _morphOffsets.push_back(morphVertexCount);
+        _assetMorph[morph.asset] = int32_t(m);
+        morphVertexCount += uint32_t(morph.wedge_positions.size());
+    }
+    for (auto& buffer : _morphVertices) {
+        buffer = [_device newBufferWithLength:std::max<size_t>(1, morphVertexCount) * sizeof(gp::GeometryVertex)
+                                      options:MTLResourceStorageModeShared];
+    }
+
+    [self buildGroundMist];
+    _bakedLayers = 0;
+    _wet = gp::Wetness{};
+    _weatherClock = -1;
+    _flash = 0;
+    _lightningNext = -1;
+    _lightningStart = -1;
+    _bolt.clear();
+    [self buildRoofMap];
+
+    std::unordered_map<std::string, uint32_t> slots;
+    std::vector<std::string> names;
+    _materials.clear();
+    for (const gp::Material& material : scene->materials) {
+        _materials.push_back(make_material_state(material, slots, names, *vfs));
+    }
+    [self encodeWaterDepth];
     _actors = actors;
     _simulation = simulation;
     _objects = simulation ? simulation->objects() : nullptr;
@@ -5304,8 +5851,7 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     _worldMinY = world->mesh.bbox_min.y;
     _worldMaxY = world->mesh.bbox_max.y;
     _zones = gp::collect_zones(world->vobs, _gothic1);
-    _sightScale = gp::sight_scale(_sky.sight_value) * _graphics.view_distance;
-    _vobFarScale = gp::vob_far_scale(_sky.vob_far_clip_scale, _gothic1) * _graphics.view_distance;
+    [self updateViewDistance];
     _forcedUnderwater = std::getenv("GP_UNDERWATER") != nullptr;
     _underwater = _forcedUnderwater;
     _underwaterStartMs = -1;
@@ -5325,175 +5871,12 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
     _lightGroups.clear();
     _lightOff.clear();
     _lightOfVob.clear();
-    _roomLights.clear();
-    _spills.clear();
     const auto roomsStart = std::chrono::steady_clock::now();
-    _roomIndex = std::make_unique<gp::RoomIndex>(*scene);
-    {
-        const std::vector<gp::Opening> openings = gp::find_openings(world->mesh, *_roomIndex);
-        uint32_t maxRoom = 0;
-        for (const gp::Opening& opening : openings) maxRoom = std::max(maxRoom, opening.room);
-        _roomOpenings.assign(maxRoom + 1, {});
-        for (const gp::Opening& opening : openings) _roomOpenings[opening.room].push_back(opening);
-        _instanceRoom.assign(scene->instances.size(), 0);
-        for (size_t i = 0; i < scene->instances.size(); ++i) {
-            const gp::Aabb& b = scene->instances[i].bounds;
-            const gp::Vec3 p{(b.min.x + b.max.x) * 0.5f, b.min.y + 40.0f, (b.min.z + b.max.z) * 0.5f};
-            const uint32_t room = _roomIndex->room_at(p, 250.0f);
-            if (room < _roomOpenings.size() && !_roomOpenings[room].empty()) _instanceRoom[i] = room;
-            _instanceData[i].fade.y = float(room);
-        }
-        _roomBounds.assign(_roomOpenings.size(), gp::Aabb{});
-        for (const gp::GeometryVertex& vertex : scene->world_vertices) {
-            const uint32_t room = gp::vertex_room(vertex);
-            if (room != 0 && room < _roomBounds.size()) {
-                _roomBounds[room].extend(gp::Vec3{vertex.position[0], vertex.position[1], vertex.position[2]});
-            }
-        }
-        _roomVisible.assign(_roomOpenings.size(), -1);
-    }
-    if (_graphics.interior_light) {
-        const gp::RoomIndex& rooms = *_roomIndex;
-        std::vector<gp::Vec3> lamps;
-        for (const gp::Vob& vob : world->vobs) {
-            const std::string visual = gp::to_upper_ascii(vob.visual);
-            for (const char* word : {"LAMP", "CANDLE", "KERZE", "FIRE", "TORCH", "FACKEL", "LANTERN", "LATERNE", "CHANDELIER",
-                                     "LEUCHTER", "KAMIN", "OFEN", "STOVE", "BRAZIER", "FEUER", "OVEN", "SMITH", "BRATPFANNE"}) {
-                if (visual.find(word) != std::string::npos) {
-                    lamps.push_back(vob.transform.position);
-                    break;
-                }
-            }
-        }
-        auto lamp_near = [&](const gp::Vec3& p) {
-            for (const gp::Vec3& lamp : lamps) {
-                const float dx = lamp.x - p.x, dy = lamp.y - p.y, dz = lamp.z - p.z;
-                if (dx * dx + dy * dy + dz * dz < kRoomFlameRadius * kRoomFlameRadius) return true;
-            }
-            return false;
-        };
-        for (const gp::Vob& vob : world->vobs) {
-            if (!vob.light.present || !vob.light.is_static || !vob.light.turned_on || vob.light.range <= 0) continue;
-            const uint32_t room = rooms.room_at(vob.transform.position, std::min(vob.light.range, 600.0f));
-            gp::Vec3 flame;
-            const bool fire = gp::flame_near(*effects, vob.transform.position, kRoomFlameRadius, flame) || lamp_near(vob.transform.position);
-            if (room != 0) _roomLights.push_back(RoomLight{vob.light, vob.transform.position, room, !fire});
-        }
-        std::vector<SpillSource> sources;
-        auto add_dynamic = [&](const gp::LightInfo& light, const gp::Vec3& position, int group) {
-            const uint32_t room = rooms.room_at(position, std::min(light.range, 600.0f));
-            if (room != 0) sources.push_back(SpillSource{RoomLight{light, position, room, false}, group});
-        };
-        for (const gp::Vob& vob : world->vobs) {
-            if (!vob.light.present || vob.light.is_static || !vob.light.turned_on || vob.light.range <= 0) continue;
-            add_dynamic(vob.light, vob.transform.position, -1);
-        }
-        for (const gp::EffectLight& light : effects->lights) add_dynamic(light.light, light.position, light.group);
-        for (gp::Opening opening : gp::find_openings(world->mesh, rooms)) {
-            float lit = 0;
-            std::unordered_map<uint32_t, float> lightRooms;
-            auto weigh = [&](const gp::Vec3& p, const gp::LightInfo& light, uint32_t room) {
-                const gp::Vec3 d{p.x - opening.center.x, p.y - opening.center.y, p.z - opening.center.z};
-                const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-                if (distance > 600.0f || room == 0) return;
-                const float w = (1.0f - distance / 600.0f) * (0.299f * light.color.x + 0.587f * light.color.y + 0.114f * light.color.z);
-                const float along = d.x * opening.outward.x + d.y * opening.outward.y + d.z * opening.outward.z;
-                if (std::fabs(along) < 30.0f) return;
-                lit += along < 0 ? w : -w;
-                if (along > 0) lightRooms[room] += w;
-            };
-            for (const RoomLight& light : _roomLights) weigh(light.position, light.light, light.room);
-            for (const SpillSource& source : sources) weigh(source.light.position, source.light.light, source.light.room);
-            if (lit < 0 && !lightRooms.empty()) {
-                opening.outward = gp::Vec3{-opening.outward.x, -opening.outward.y, -opening.outward.z};
-                opening.room = std::max_element(lightRooms.begin(), lightRooms.end(),
-                                                [](const auto& a, const auto& b) { return a.second < b.second; })->first;
-            }
-            Spill spill;
-            spill.opening = opening;
-            spill.range = std::clamp(opening.size * 4.0f, 400.0f, 1600.0f);
-            auto shade = [&](bool night) {
-                return [&, night](const gp::Vec3& p, const gp::Vec3& baked) {
-                    gp::Vec3 direct{0, 0, 0};
-                    float fire = 0;
-                    for (const RoomLight& light : _roomLights) {
-                        if (light.room != opening.room || (night && light.daylight)) continue;
-                        const gp::Vec3 d{light.position.x - p.x, light.position.y - p.y, light.position.z - p.z};
-                        const float t = std::clamp(1.0f - std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / light.light.range, 0.0f, 1.0f);
-                        const float w = t * t * (3.0f - 2.0f * t) * 0.7f / 255.0f;
-                        direct = gp::Vec3{direct.x + light.light.color.x * w, direct.y + light.light.color.y * w,
-                                          direct.z + light.light.color.z * w};
-                        if (!light.daylight) {
-                            fire += w * (0.299f * light.light.color.x + 0.587f * light.light.color.y + 0.114f * light.light.color.z);
-                        }
-                    }
-                    const float level = std::max(0.299f * baked.x + 0.587f * baked.y + 0.114f * baked.z, 0.01f);
-                    const float keep = night ? std::clamp((fire + 0.05f) / level, 0.15f, 1.0f) : 1.0f;
-                    return gp::Vec3{baked.x * kRoomAmbient * keep + direct.x * kRoomDirect,
-                                    baked.y * kRoomAmbient * keep + direct.y * kRoomDirect,
-                                    baked.z * kRoomAmbient * keep + direct.z * kRoomDirect};
-                };
-            };
-            spill.baked = rooms.baked_light(world->mesh, opening, 500.0f, shade(false));
-            spill.night = rooms.baked_light(world->mesh, opening, 500.0f, shade(true));
-            for (const SpillSource& source : sources) {
-                const RoomLight& light = source.light;
-                const gp::Vec3 d{light.position.x - opening.center.x, light.position.y - opening.center.y,
-                                 light.position.z - opening.center.z};
-                const float reach = light.light.range;
-                if (light.room == opening.room && d.x * d.x + d.y * d.y + d.z * d.z < reach * reach) {
-                    spill.sources.push_back(source);
-                }
-            }
-            std::vector<std::pair<float, SpillSource>> lamps;
-            auto consider = [&](const SpillSource& source) {
-                const RoomLight& light = source.light;
-                if (light.room != opening.room || light.daylight) return;
-                const gp::Vec3 d{light.position.x - opening.center.x, light.position.y - opening.center.y,
-                                 light.position.z - opening.center.z};
-                if (d.x * opening.outward.x + d.y * opening.outward.y + d.z * opening.outward.z >= 0) return;
-                const float reach = light.light.range * kLampReach;
-                const float t = 1.0f - std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / reach;
-                if (t <= 0) return;
-                lamps.emplace_back(-t * (0.299f * light.light.color.x + 0.587f * light.light.color.y + 0.114f * light.light.color.z), source);
-            };
-            for (const SpillSource& source : sources) consider(source);
-            for (const RoomLight& light : _roomLights) consider(SpillSource{light, -2});
-            std::sort(lamps.begin(), lamps.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-            for (size_t i = 0; i < lamps.size() && i < 2; ++i) spill.lamps.push_back(lamps[i].second);
-            if (!spill.sources.empty() || !spill.lamps.empty() || spill.baked.x + spill.baked.y + spill.baked.z > 0.03f) {
-                _spills.push_back(std::move(spill));
-            }
-        }
-    }
-    if (_graphics.interior_light && !_roomLights.empty()) {
-        const float scale = gp::kVertexLightScale / 255.0f;
-        for (size_t i = 0; i < scene->instances.size(); ++i) {
-            if (_instanceData[i].light.w > 0.5f) continue;
-            const gp::Aabb& box = scene->instances[i].bounds;
-            const gp::Vec3 center{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f,
-                                  (box.min.z + box.max.z) * 0.5f};
-            simd_float3 direct = simd_make_float3(0, 0, 0);
-            for (const RoomLight& light : _roomLights) {
-                const float range = gp::mean_light_range(light.light);
-                if (range <= 0) continue;
-                const gp::Vec3 d{light.position.x - center.x, light.position.y - center.y, light.position.z - center.z};
-                const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-                if (distance >= range) continue;
-                if (_collision && _collision->segment_hits(light.position, center)) continue;
-                const float t = std::clamp(1.0f - distance / range, 0.0f, 1.0f);
-                const float w = t * t * (3.0f - 2.0f * t) * scale;
-                const gp::Vec3 color = gp::mean_light_color(light.light);
-                direct += simd_make_float3(color.x, color.y, color.z) * w;
-            }
-            _instanceData[i].light.xyz = _instanceData[i].light.xyz * kRoomAmbient + direct * kRoomDirect;
-            _instanceData[i].sunlit.xyz = _instanceData[i].sunlit.xyz * kRoomAmbient + direct * kRoomDirect;
-        }
-    }
+    [self buildRooms];
+    [self buildInteriorLight];
+    [self applyInteriorInstanceLight];
     const auto bakeStart = std::chrono::steady_clock::now();
-    if (_graphics.interior_light) [self bakeLightmaps:*world scene:*scene];
-    [self bakeLightCubes:*world];
-    [self clearCubePool];
+    [self bakeWorldLight];
     const auto bakeEnd = std::chrono::steady_clock::now();
     for (size_t v = 0; v < world->vobs.size(); ++v) {
         const gp::Vob& vob = world->vobs[v];
@@ -9770,12 +10153,15 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
 }
 
 - (void)drawInMTKView:(MTKView*)view {
-    const CFTimeInterval now = CACurrentMediaTime();
-    ++_frameNumber;
-    const float realDt = _lastFrame > 0 ? std::min(float(now - _lastFrame), 0.1f) : 0.0f;
-    const float dt = realDt * (_triggers ? _triggers->motion_factor() : 1.0f);
-    _lastDelta = std::max(dt, 0.001f);
-    _lastFrame = now;
+    const bool still = _stillFrame;
+    _stillFrame = false;
+    const BOOL held = _worldHeld;
+    if (still) _worldHeld = YES;
+    [self drawFrame:view still:still];
+    _worldHeld = held;
+}
+
+- (void)advanceWorld:(float)dt realDt:(float)realDt now:(CFTimeInterval)now {
     [self updateHeroWeapon];
     if (_interaction && _actors && _heroActor < _actors->actors.size()) {
         _interaction->set_user_position(_actors->actors[_heroActor].transform.position);
@@ -9904,6 +10290,15 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
                 }
             }
         }
+        const gp::NpcSimulation::HeroRumble rumble = _simulation->take_hero_rumble();
+        for (int k = 0; k < rumble.casts; ++k) [GameHaptics.shared heroCast];
+        for (int k = 0; k < rumble.shots; ++k) [GameHaptics.shared heroShot];
+        if (_heroMode) {
+            const gp::Fighter& heroFighter = _simulation->hero_fighter();
+            [GameHaptics.shared heroHitpoints:heroFighter.attribute[gp::AttrHitpoints]
+                                      maximum:heroFighter.attribute[gp::AttrHitpointsMax]];
+        }
+        [GameHaptics.shared update];
         for (const gp::NpcSimulation::Spark& spark : _simulation->take_sparks()) {
             if (!_effects || !_simulator) continue;
             const auto found = _effects->definition_names.find(spark.name);
@@ -9931,6 +10326,17 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
         _clockMinutes = std::fmod(_clockMinutes + dt * _timeScale / 60.0f, 1440.0f);
     }
     if (!_worldHeld) [self updateVisualFx:dt];
+}
+
+- (void)drawFrame:(MTKView*)view still:(bool)still {
+    const CFTimeInterval now = still && _lastFrame > 0 ? _lastFrame : CACurrentMediaTime();
+    ++_frameNumber;
+    const float realDt = !still && _lastFrame > 0 ? std::min(float(now - _lastFrame), 0.1f) : 0.0f;
+    const float dt = realDt * (_triggers ? _triggers->motion_factor() : 1.0f);
+    _lastDelta = std::max(dt, 0.001f);
+    _lastFrame = now;
+    if ((_upscale || _capturePath) && view.framebufferOnly) view.framebufferOnly = NO;
+    if (!still) [self advanceWorld:dt realDt:realDt now:now];
     const double simulationMs = (CACurrentMediaTime() - now) * 1000.0;
 
     const CFTimeInterval drawableStart = CACurrentMediaTime();
@@ -10039,6 +10445,7 @@ id<MTLTexture> make_texture(id<MTLDevice> device, std::span<const std::byte> dat
                     std::copy(_barrierScratch.begin(), _barrierScratch.end(), out + layer * _barrierScratch.size());
                 }
                 _barrierThunder.update(_barrierMesh, dt * 1000.0f, timeMs, _barrierCycle.holding());
+                for (int bolt = _barrierThunder.take_spawned(); bolt > 0; --bolt) [GameHaptics.shared barrierThunder];
                 [self buildBolts];
             }
         }

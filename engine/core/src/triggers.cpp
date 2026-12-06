@@ -154,6 +154,7 @@ bool trigger_family(TriggerKind kind) {
 void WorldTriggers::build(const World& world, SceneGeometry& scene) {
     world_ = &world;
     scene_ = &scene;
+    mirror_ = nullptr;
     const size_t count = world.vobs.size();
     entities_.clear();
     entity_index_.assign(count, -1);
@@ -274,6 +275,18 @@ void WorldTriggers::camera_lookup() {
     lookup.blocked = [this](const Vec3& from, const Vec3& to) { return hooks_.blocked && hooks_.blocked(from, to); };
     lookup.trace = [this](const Vec3& from, const Vec3& to, Vec3& hit) { return hooks_.trace && hooks_.trace(from, to, hit); };
     cameras_.set_lookup(std::move(lookup));
+}
+
+void WorldTriggers::mirror_scene(SceneGeometry* scene) {
+    mirror_ = scene == scene_ ? nullptr : scene;
+    if (!mirror_ || !scene_) return;
+    const size_t count = std::min({scene_->instances.size(), mirror_->instances.size(), mover_instance_.size()});
+    for (size_t i = 0; i < count; ++i) {
+        if (!mover_instance_[i]) continue;
+        mirror_->instances[i].rows = scene_->instances[i].rows;
+        mirror_->instances[i].bounds = scene_->instances[i].bounds;
+        mirror_->instances[i].moving = scene_->instances[i].moving;
+    }
 }
 
 bool WorldTriggers::is_mover_instance(uint32_t instance) const {
@@ -1154,6 +1167,10 @@ void WorldTriggers::place_vob(int32_t vob, const Transform& transform) {
         MeshInstance& instance = scene_->instances[i];
         instance.rows = multiply(world, instance_local_[i]);
         if (instance.asset < scene_->assets.size()) instance.bounds = transform_box(instance.rows, scene_->assets[instance.asset].bounds);
+        if (mirror_ && i < mirror_->instances.size()) {
+            mirror_->instances[i].rows = instance.rows;
+            mirror_->instances[i].bounds = instance.bounds;
+        }
         moved_.push_back(i);
     }
     for (const Child& child : children_[size_t(vob)]) place_vob(child.vob, transform_of(multiply(world, child.local)));

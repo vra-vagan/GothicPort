@@ -161,6 +161,7 @@ enum class VisualKind { Mesh, Model, Morph, Unsupported };
 std::string visual_mesh_name(const std::string& visual);
 VisualKind visual_kind(const std::string& visual);
 bool load_visual_mesh(const Vfs& vfs, const std::string& visual, ProtoMesh& out);
-SceneGeometry build_scene(const World& world, const Vfs& vfs, const std::vector<Vob>& extra = {});
+SceneGeometry build_scene(const World& world, const Vfs& vfs, const std::vector<Vob>& extra = {},
+                          const std::vector<float>* undo_settle = nullptr);
 
 }

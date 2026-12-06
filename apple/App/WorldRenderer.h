@@ -7,6 +7,7 @@
 #include "gp/camera_def.h"
 #include "gp/effects.h"
 #include "gp/focus.h"
+#include "gp/graphics.h"
 #include "gp/game_state.h"
 #include "gp/interaction.h"
 #include "gp/light.h"
@@ -76,6 +77,9 @@ typedef NS_ENUM(NSInteger, HeroFightTap) {
 @property(nonatomic) BOOL prepass;
 @property(nonatomic) BOOL lookActive;
 @property(nonatomic, readonly) BOOL heroMode;
+@property(nonatomic) BOOL enhancedControls;
+- (void)applyGraphics:(const gp::GraphicsSettings&)graphics view:(MTKView*)view;
+- (BOOL)replaceScene:(std::shared_ptr<const gp::SceneGeometry>)scene view:(MTKView*)view;
 @property(nonatomic, readonly) float textureProgress;
 @property(nonatomic, copy, nullable) void (^statsHandler)(NSString* stats);
 @property(nonatomic, copy, nullable) void (^focusHandler)(NSString* _Nullable name);

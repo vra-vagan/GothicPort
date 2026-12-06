@@ -35,6 +35,7 @@ struct TriggerHooks {
 class WorldTriggers {
 public:
     void build(const World& world, SceneGeometry& scene);
+    void mirror_scene(SceneGeometry* scene);
     void set_hooks(TriggerHooks hooks) { hooks_ = std::move(hooks); }
     void set_actors(const ActorScene* actors, int32_t hero) {
         actors_ = actors;
@@ -146,6 +147,7 @@ private:
 
     const World* world_ = nullptr;
     SceneGeometry* scene_ = nullptr;
+    SceneGeometry* mirror_ = nullptr;
     const ActorScene* actors_ = nullptr;
     int32_t hero_ = -1;
     TriggerHooks hooks_;

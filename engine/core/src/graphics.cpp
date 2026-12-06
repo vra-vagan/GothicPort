@@ -84,10 +84,92 @@ ColorGrade color_grade(const SkyState& sky, float rain_weight) {
     return grade;
 }
 
-GraphicsSettings graphics_from_environment(bool enhanced, bool native_resolution) {
+const std::vector<GraphicsItem>& graphics_items() {
+    using G = GraphicsSettings;
+    static const std::vector<GraphicsItem> items = {
+        {"msaa", "Anti-aliasing", &G::msaa, false},
+        {"upscale", "Upscaling", &G::upscale, false},
+        {"aniso", "Anisotropic filtering", &G::anisotropic, false},
+        {"hdr", "HDR", &G::hdr, false},
+        {"bloom", "Bloom", nullptr, false},
+        {"grading", "Colour grading", &G::color_grading, false},
+        {"blur", "Distance blur", &G::distance_blur, false},
+        {"ssao", "Ambient occlusion", &G::ssao, false},
+        {"deferred", "Deferred lighting", &G::deferred_lighting, false},
+        {"smooth", "Smooth lighting", &G::smooth_lighting, false},
+        {"interior", "Interior light", &G::interior_light, false},
+        {"bicubic", "Smooth lightmaps", &G::bicubic_lightmaps, false},
+        {"flicker", "Smooth light flicker", &G::smooth_light_animation, false},
+        {"sunlight", "Sunlight", &G::sun_model, false},
+        {"shadows", "Shadows", &G::shadows, false},
+        {"fire", "Fire shadows", &G::fire_shadows, false},
+        {"baked", "Dynamic outdoor shadows", &G::replace_baked_shadows, false},
+        {"halos", "Light halos", &G::light_halos, false},
+        {"shafts", "Light shafts", &G::light_shafts, false},
+        {"atmosphere", "Atmosphere", &G::atmosphere, false},
+        {"sky", "Enhanced sky", &G::enhanced_sky, false},
+        {"clouds", "Cloud lighting", &G::cloud_lighting, false},
+        {"daynight", "Smooth day and night", &G::smooth_sky, false},
+        {"tonedsky", "Remastered sky", &G::toned_sky, true},
+        {"tonedfog", "Remastered fog", &G::toned_fog, true},
+        {"mist", "Ground mist", &G::ground_mist, false},
+        {"trails", "Shooting star trails", &G::shooting_star_trails, false},
+        {"rings", "Lens flare", &G::lens_flare_rings, false},
+        {"water", "Enhanced water", &G::water, false},
+        {"ripples", "Water ripples", &G::water_ripples, false},
+        {"wet", "Wet surfaces", &G::wet_surfaces, false},
+        {"lightning", "Lightning", &G::lightning, false},
+        {"heat", "Heat distortion", &G::heat_distortion, false},
+        {"soft", "Soft particles", &G::soft_particles, false},
+        {"terrain", "Terrain smoothing", &G::terrain_smoothing, false},
+        {"blend", "Ground blending", &G::ground_blend, false},
+        {"round", "Rounded objects", &G::round_objects, false},
+        {"characters", "Character smoothing", &G::character_smoothing, false},
+        {"relief", "Relief textures", &G::normal_maps, false},
+        {"detail", "Detail textures", &G::detail_texture, false},
+        {"triplanar", "Texture mapping", &G::triplanar, false},
+        {"frames", "Smooth texture animation", &G::smooth_texture_animation, false},
+        {"sway", "Wind sway", &G::wind_sway, false},
+        {"leaves", "Foliage translucency", &G::foliage_translucency, false},
+        {"occlusion", "Occlusion culling", &G::occlusion_culling, false},
+    };
+    return items;
+}
+
+bool graphics_item_on(const GraphicsSettings& settings, const GraphicsItem& item) {
+    return item.flag ? settings.*item.flag : settings.bloom > 0.0f;
+}
+
+void set_graphics_item(GraphicsSettings& settings, const GraphicsItem& item, bool on) {
+    if (item.flag) {
+        settings.*item.flag = on;
+    } else {
+        settings.bloom = on ? 1.0f : 0.0f;
+    }
+}
+
+void turn_graphics_items_off(GraphicsSettings& settings, std::string_view list) {
+    size_t start = 0;
+    while (start <= list.size()) {
+        size_t end = list.find(',', start);
+        if (end == std::string_view::npos) end = list.size();
+        std::string_view token = list.substr(start, end - start);
+        while (!token.empty() && token.front() == ' ') token.remove_prefix(1);
+        while (!token.empty() && token.back() == ' ') token.remove_suffix(1);
+        for (const GraphicsItem& item : graphics_items()) {
+            if (token == item.key) set_graphics_item(settings, item, false);
+        }
+        if (token == "reflections") settings.water_reflections = false;
+        start = end + 1;
+    }
+}
+
+GraphicsSettings graphics_from_environment(bool enhanced, bool native_resolution, std::string_view off, float view_distance) {
     GraphicsSettings graphics;
     graphics.enhanced = enhanced;
     if (native_resolution) graphics.upscale = false;
+    if (view_distance > 0.0f) graphics.view_distance = view_distance;
+    turn_graphics_items_off(graphics, off);
     if (const char* value = std::getenv("GP_ENHANCED")) graphics.enhanced = std::strcmp(value, "0") != 0;
     if (std::getenv("GP_CLASSIC")) graphics.enhanced = false;
     if (const char* distance = std::getenv("GP_VIEW_DISTANCE")) graphics.view_distance = std::strtof(distance, nullptr);
@@ -95,57 +177,17 @@ GraphicsSettings graphics_from_environment(bool enhanced, bool native_resolution
         graphics.render_scale = std::strtof(scale, nullptr);
         graphics.upscale = true;
     }
-    if (const char* off = std::getenv("GP_ENHANCED_OFF")) {
-        const std::string list = off;
-        auto has = [&](const char* name) { return list.find(name) != std::string::npos; };
-        if (has("smooth")) graphics.smooth_lighting = false;
-        if (has("aniso")) graphics.anisotropic = false;
-        if (has("flicker")) graphics.smooth_light_animation = false;
-        if (has("msaa")) graphics.msaa = false;
-        if (has("upscale")) graphics.upscale = false;
-        if (has("rings")) graphics.lens_flare_rings = false;
-        if (has("trails")) graphics.shooting_star_trails = false;
-        if (has("soft")) graphics.soft_particles = false;
-        if (has("deferred")) graphics.deferred_lighting = false;
-        if (has("tonedsky")) graphics.toned_sky = false;
-        if (has("tonedfog")) graphics.toned_fog = false;
-        if (has("hdr")) graphics.hdr = false;
-        if (has("bloom")) graphics.bloom = 0.0f;
-        if (has("atmosphere")) graphics.atmosphere = false;
-        if (has("shafts")) graphics.light_shafts = false;
-        if (has("halos")) graphics.light_halos = false;
-        if (has("grading")) graphics.color_grading = false;
-        if (has("water")) graphics.water = false;
-        if (has("reflections")) graphics.water_reflections = false;
-        if (has("ripples")) graphics.water_ripples = false;
-        if (has("terrain")) graphics.terrain_smoothing = false;
-        if (has("frames")) graphics.smooth_texture_animation = false;
-        if (has("daynight")) graphics.smooth_sky = false;
-        if (has("blend")) graphics.ground_blend = false;
-        if (has("round")) graphics.round_objects = false;
-        if (has("interior")) graphics.interior_light = false;
-        if (has("bicubic")) graphics.bicubic_lightmaps = false;
-        if (has("ssao")) graphics.ssao = false;
-        if (has("shadows")) graphics.shadows = false;
-        if (has("heat")) graphics.heat_distortion = false;
-        if (has("baked")) graphics.replace_baked_shadows = false;
-        if (has("fire")) graphics.fire_shadows = false;
-        if (has("sway")) graphics.wind_sway = false;
-        if (has("mist")) graphics.ground_mist = false;
-        if (has("leaves")) graphics.foliage_translucency = false;
-        if (has("sky")) graphics.enhanced_sky = false;
-        if (has("clouds")) graphics.cloud_lighting = false;
-        if (has("wet")) graphics.wet_surfaces = false;
-        if (has("lightning")) graphics.lightning = false;
-        if (has("detail")) graphics.detail_texture = false;
-        if (has("triplanar")) graphics.triplanar = false;
-        if (has("relief")) graphics.normal_maps = false;
-        if (has("sunlight")) graphics.sun_model = false;
-        if (has("occlusion")) graphics.occlusion_culling = false;
-        if (has("characters")) graphics.character_smoothing = false;
-        if (has("blur")) graphics.distance_blur = false;
-    }
+    if (const char* list = std::getenv("GP_ENHANCED_OFF")) turn_graphics_items_off(graphics, list);
     return effective_graphics(graphics);
+}
+
+bool same_graphics(const GraphicsSettings& a, const GraphicsSettings& b) {
+    if (a.enhanced != b.enhanced || a.view_distance != b.view_distance || a.render_scale != b.render_scale) return false;
+    if (a.water_reflections != b.water_reflections) return false;
+    for (const GraphicsItem& item : graphics_items()) {
+        if (graphics_item_on(a, item) != graphics_item_on(b, item)) return false;
+    }
+    return true;
 }
 
 AtmosphereGlow atmosphere_glow(const SkyState& sky, float rain_weight) {

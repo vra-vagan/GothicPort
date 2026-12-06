@@ -67,3 +67,13 @@ void set_game_option(NSString* gameDirectory, const std::string& section, const 
 #endif
     [NSUserDefaults.standardUserDefaults setObject:value forKey:defaults_name(section, key)];
 }
+
+NSString* const kGraphicsOffKey = @"graphics_off";
+NSString* const kViewDistanceKey = @"view_distance";
+
+gp::GraphicsSettings app_graphics_settings() {
+    NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+    NSString* off = [defaults stringForKey:kGraphicsOffKey] ?: @"";
+    return gp::graphics_from_environment([defaults boolForKey:@"enhanced_graphics"], TARGET_OS_MACCATALYST, off.UTF8String,
+                                         [defaults floatForKey:kViewDistanceKey]);
+}
